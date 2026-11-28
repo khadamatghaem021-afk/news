@@ -29,6 +29,7 @@ CAFENET_CORE_KEYWORDS = [
     "نظام وظیفه", "ابلاغیه", "ثنا", "بیمه", "تامین اجتماعی", "مسکن",
     "نهضت ملی", "سیم کارت", "اینترنت", "پاسپورت", "گواهینامه", "خسارت",
     "اطلاعیه", "سامانه", "درگاه", "حساب", "بانک", "پرداخت", "مهلت",
+    "آغاز", "شروع", "اعلام", "تمدید", "فیش حقوقی", "بازنشسته", "مستمری",
 ]
 
 CARS_CORE_KEYWORDS = [
@@ -86,17 +87,16 @@ IMPORTANT_KEYWORDS = [
 # فیلتر سخت‌گیرانه تبلیغات، رپورتاژ، تخفیف، فروش کالا/خدمات تجاری و اخبار هواشناسی/آلودگی هوا
 STRICT_EXCLUDE_KEYWORDS = [
     "قابل توجه همکاران محترم", "ربات های ویژه ثبت نام", "ربات‌های ویژه ثبت نام",
-    "مدیریت مغازه یا دفترکار", "هزینه اشتراک ماهانه", "اشتراک ماهانه",
-    "تبلیغ", "تبلیغات", "رپورتاژ", "آگهی ویژه", "تخفیف ویژه", "کد تخفیف",
+    "مدیریت مغازه یا دفترکار",
+    "تبلیغ", "تبلیغات", "رپورتاژ", "آگهی ویژه", "کد تخفیف",
     "فال", "طالع", "قرعه کشی تلگرام", "قرعه‌کشی تلگرام", "پروکسی", "فیلترشکن",
-    "خرید مستقیم", "خرید اقساطی", "فروش ویژه", "حراج", "تعداد محدود",
-    "همکاری با ما", "کسب درآمد", "بازاریابی", "پورسانت", "گروه تلگرامی",
+    "کسب درآمد", "بازاریابی", "پورسانت", "گروه تلگرامی",
     "کانال تلگرامی", "لینک گروه", "لینک کانال", "عضویت در گروه",
     "هشدار هواشناسی", "هواشناسی", "آلودگی هوا", "افزایش مصاعد", "مصاعد",
-    "وزش باد", "پایداری جو", "تعطیلی مدارس", "تعطیل شدن مدارس", "غیرحضوری شدن مدارس",
+    "وزش باد", "پایداری جو",
     "آرای ارود سورن", "ارود سورن", "دستگاه کارآمد", "پیشنهاد عالی برای همکاران",
-    "درآمد آسان", "معرفی امکان دریافت", "امکان دریافت پاداش", "تضمین قیمت",
-    "پشتیبانی عالی تحویل فوری", "24 ساعت کاری", "۲۴ ساعت کاری", "بلوار وکیل",
+    "درآمد آسان", "معرفی امکان دریافت", "امکان دریافت پاداش",
+    "بلوار وکیل",
 ]
 
 BLOCKED_LINK_DOMAINS = (
@@ -121,6 +121,9 @@ CAR_PORTAL_RULES = [
 ]
 
 PORTAL_RULES = [
+    (["پیام نور", "گلستان پیام نور"], "https://reg.pnu.ac.ir"),
+    (["منادا", "نقل و انتقال", "نقل‌وانتقال"], "https://monada.iau.ir"),
+    (["دانشگاه آزاد", "آزاد اسلامی"], "https://azmoon.org"),
     (["کنکور", "سنجش", "پزشکی", "آزمون استخدامی", "تخصصی", "دکتری", "کارشناسی ارشد", "کارت ورود به جلسه", "اعلام نتایج"], "https://my.sanjesh.org"),
     (["آموزش و پرورش", "مدارس", "مای مدیو", "my.medu", "سیدا", "هدایت تحصیلی"], "https://my.medu.ir"),
     (["یارانه", "کالابرگ", "حمایتی"], "https://hemayat.mcls.gov.ir"),
@@ -204,7 +207,7 @@ PERSIAN_MONTHS = {
     "دی": 10, "بهمن": 11, "اسفند": 12,
 }
 
-MAX_STALE_DAYS = 14  # خبرهای قدیمی‌تر از ۱۴ روز به عنوان خبر جدید پذیرفته نمی‌شوند
+MAX_STALE_DAYS = 45  # بازه زمانی مناسب برای ثبت‌نام‌ها و اطلاعیه‌های جاری
 
 
 def get_iran_now(dt: datetime | None = None) -> datetime:
@@ -401,19 +404,11 @@ def normalize_date_to_jalali(date_str: str, fallback_str: str) -> str:
 
 
 def is_fresh_news(item_date_jalali: str, text_content: str, today_jalali: str, now_stamp: int) -> bool:
-    """بررسی تازه‌بودن خبر بر اساس تاریخ انتشار و تاریخ‌های داخل متن خبر"""
+    """بررسی تازه‌بودن خبر بدون فیلتر بیش‌ازحد سخت‌گیرانه روی تاریخ‌های داخل متن"""
     pub_ts = jalali_str_to_ts(item_date_jalali, now_stamp)
     age_days_pub = (now_stamp - pub_ts) / 86400.0
     if age_days_pub > MAX_STALE_DAYS:
         return False
-
-    emb_date, emb_ts = extract_text_embedded_jalali(text_content, today_jalali, now_stamp)
-    if emb_date:
-        age_days_emb = (now_stamp - emb_ts) / 86400.0
-        norm_t = normalize_persian(text_content)
-        is_deadline_past = ("مهلت" in norm_t or "تا تاریخ" in norm_t or "پایان" in norm_t) and age_days_emb > 7
-        if age_days_emb > 25 or is_deadline_past:
-            return False
     return True
 
 
@@ -489,6 +484,31 @@ def strip_channel_promos(text: str) -> str:
     return text
 
 
+def strip_inline_links_and_hashtags(text: str) -> str:
+    """حذف لینک‌ها، آدرس‌های دامنه‌ای مثل Auction.bahman.ir و هشتگ‌ها از متن داخل خبر"""
+    if not text:
+        return ""
+    # حذف URLهای کامل (http/https/www)
+    text = re.sub(r"https?://\S+", "", text, flags=re.IGNORECASE)
+    text = re.sub(r"\bwww\.[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:/\S*)?", "", text, flags=re.IGNORECASE)
+    # حذف آدرس‌های دامنه‌ای (مثل Auction.bahman.ir یا iranecar.com/...)
+    tlds = r"(?:ir|com|org|net|gov|ac|edu|info|biz|me|io|co|app|site|online|store)"
+    text = re.sub(
+        rf"(?:[a-z0-9-]+\.)+[a-z0-9-]+\.{tlds}(?:\.[a-z]{2,3})?(?:/[^\s،؛:)!؟\]]*)?",
+        "",
+        text,
+        flags=re.IGNORECASE,
+    )
+    # حذف هشتگ‌های فارسی و انگلیسی
+    text = re.sub(r"#[^\s،؛:)!؟\]]+", " ", text)
+    text = text.replace("#", " ")
+    # پاکسازی فاصله‌های اضافی و علائم نگارشی یتیم مانده کنار لینک حذف‌شده
+    text = re.sub(r"\s+([،؛:.!؟])", r"\1", text)
+    text = re.sub(r"([،؛:])\s*([،؛:])", r"\1", text)
+    text = re.sub(r"\s{2,}", " ", text).strip()
+    return text
+
+
 def clean_text_content(raw: str, max_len: int = DEFAULT_SUMMARY_LEN, strip_links_and_tags_text: bool = False) -> str:
     if not raw:
         return ""
@@ -504,12 +524,9 @@ def clean_text_content(raw: str, max_len: int = DEFAULT_SUMMARY_LEN, strip_links
     text = re.sub(r"style\s*=\s*[\"']?background-image\s*:[^\"']*\)?", " ", text, flags=re.IGNORECASE)
     text = re.sub(r"background-image\s*:\s*url\([^)]*\)?", " ", text, flags=re.IGNORECASE)
     text = re.sub(r"@[A-Za-z0-9_]{3,}", "", text)
-    text = re.sub(r"https?://(?:t\.me|telegram\.me)/\S+", "", text, flags=re.IGNORECASE)
-    if strip_links_and_tags_text:
-        text = re.sub(r"(?:https?://)?(?:www\.)?[a-z0-9-]+\.[a-z]{2,}(?:/\S*)?", "", text, flags=re.IGNORECASE)
-        text = text.replace("#", " ")
     text = re.sub(r"(ادامه مطلب|بیشتر بخوانید|منبع\s*:.*|انتهای پیام.*|عضویت در کانال.*|لینک کانال.*)", "", text)
     text = strip_channel_promos(text)
+    text = strip_inline_links_and_hashtags(text)
     text = re.sub(r"\s+", " ", text).strip()
     return text[:max_len] + "..." if len(text) > max_len else text
 
@@ -559,6 +576,36 @@ def detect_portal_url(title: str, summary: str, raw_html: str, section_key: str 
     for keywords, portal_url in PORTAL_RULES:
         if any(normalize_persian(kw) in norm_text for kw in keywords):
             return portal_url
+    return ""
+
+
+def resolve_best_section(default_sec: str, title: str, summary: str, full_text: str = "") -> str:
+    """هدایت هوشمند هر خبر به دقیق‌ترین تب (مثلاً اخبار دانشگاه/کنکور/استخدام به آزمون و دانشگاه، خودرو به ثبت‌نام خودرو)"""
+    if is_ad_or_promo(title, summary, full_text):
+        return ""
+    norm = normalize_persian(f"{title} {summary}")
+    if not norm:
+        return ""
+
+    # ۱. تشخیص قطعی اخبار خودرو
+    car_strong = ["ایران خودرو", "سایپا", "پارس خودرو", "بهمن موتور", "مدیران خودرو", "کرمان موتور", "فروش فوری", "پیش فروش", "فروش فوق العاده", "یکپارچه خودرو", "حساب وکالتی", "ثبت نام خودرو", "خودرو وارداتی"]
+    if any(normalize_persian(k) in norm for k in car_strong):
+        return "cars"
+
+    # ۲. تشخیص قطعی اخبار آزمون، دانشگاه، کنکور، استخدامی و آموزش و پرورش (جلوگیری از رفتن پیام‌نور/کنکور به تب کافی‌نت)
+    exam_strong = ["دانشگاه", "پیام نور", "آزاد اسلامی", "کنکور", "سنجش", "کارشناسی", "ارشد", "دکتری", "استخدام", "استخدامی", "کارت ورود به جلسه", "انتخاب رشته", "آموزش و پرورش", "امتحان نهایی", "فرهنگیان", "مای مدیو", "سیدا"]
+    if not any(normalize_persian(bad_ex) in norm for bad_ex in EXAMS_EXCLUDE_KEYWORDS):
+        if any(normalize_persian(k) in norm for k in exam_strong):
+            return "exams"
+
+    # ۳. بررسی تناسب با بخش پیش‌فرض منبع
+    if is_section_relevant(default_sec, title, summary, full_text):
+        return default_sec
+
+    # ۴. بررسی سایر بخش‌ها در صورت عدم تطابق با بخش پیش‌فرض
+    for candidate in ("cafenet", "cars", "exams", "notices"):
+        if is_section_relevant(candidate, title, summary, full_text):
+            return candidate
     return ""
 
 
@@ -617,7 +664,7 @@ def is_duplicate(norm_title: str, seen_titles: set[str]) -> bool:
             words_b = set(existing.split())
             if words_b:
                 overlap = len(words_a & words_b) / min(len(words_a), len(words_b))
-                if overlap >= 0.90:
+                if overlap >= 0.96:
                     return True
     return False
 
@@ -629,6 +676,17 @@ def load_json_data(path: Path):
         except Exception:
             pass
     return []
+
+
+def strip_leading_title_from_body(title: str, body: str) -> str:
+    if not title or not body:
+        return body
+    clean_t = title[:-3].strip() if title.endswith("...") else title.strip()
+    if clean_t and body.startswith(clean_t):
+        rest = body[len(clean_t):].lstrip(" .،:؛-–—\n")
+        if len(rest) >= 25:
+            return rest
+    return body
 
 
 def build_clean_title_and_summary(raw_block: str, is_estekhdam: bool = False) -> tuple[str, str, str]:
@@ -643,8 +701,10 @@ def build_clean_title_and_summary(raw_block: str, is_estekhdam: bool = False) ->
     cleaned_parts = [p for p in cleaned_parts if p and len(p) >= 4 and not p.startswith(("<i", "class=", "style="))]
     title = cleaned_parts[0] if cleaned_parts else clean_full[:115]
     if len(title) > 120:
-        title = title[:117] + "..."
-    summary = clean_text_content(raw_block, max_len=DEFAULT_SUMMARY_LEN, strip_links_and_tags_text=is_estekhdam)
+        cut = title[:118].rsplit(" ", 1)[0].strip()
+        title = (cut if len(cut) >= 60 else title[:117].strip()) + "..."
+    raw_summary = clean_text_content(raw_block, max_len=DEFAULT_SUMMARY_LEN, strip_links_and_tags_text=is_estekhdam)
+    summary = strip_leading_title_from_body(title, raw_summary)
     return title, summary, clean_full
 
 
@@ -752,10 +812,12 @@ def main():
     seen_ids: dict[str, set[int]] = {}
     global_seen_titles: set[str] = set()
 
+    for sec_key in SECTIONS:
+        section_items[sec_key] = []
+        seen_ids[sec_key] = set()
+
     for sec_key, cfg in SECTIONS.items():
         if sec_key == "important":
-            section_items[sec_key] = []
-            seen_ids[sec_key] = set()
             continue
 
         raw_items = []
@@ -774,28 +836,37 @@ def main():
 
         items = []
         for x in raw_items:
-            t = clean_text_content(str(x.get("title", "")), max_len=130)
+            t = clean_text_content(str(x.get("title", "")), max_len=120)
+            if t.endswith("...") and len(t) > 65:
+                cut_t = t[:-3].rsplit(" ", 1)[0].strip()
+                if len(cut_t) >= 55:
+                    t = cut_t + "..."
             raw_msg = str(x.get("full_text") or x.get("message") or "")
             is_est = ("e-estekhdam" in raw_msg.lower()) or ("eestekhdam" in raw_msg.lower())
-            m = clean_text_content(raw_msg, max_len=DEFAULT_SUMMARY_LEN, strip_links_and_tags_text=is_est)
+            m = strip_leading_title_from_body(t, clean_text_content(raw_msg, max_len=DEFAULT_SUMMARY_LEN, strip_links_and_tags_text=is_est))
             full_m = clean_text_content(raw_msg, max_len=DEFAULT_FULL_LEN, strip_links_and_tags_text=is_est)
             item_date = normalize_date_to_jalali(str(x.get("date", "")), today_jalali)
-            if is_ad_or_promo(t, m, full_m):
-                continue
-            if not is_section_relevant(sec_key, t, m, full_m):
+            best_sec = resolve_best_section(sec_key, t, m, full_m)
+            if not best_sec:
                 continue
             if not is_fresh_news(item_date, f"{t} {full_m}", today_jalali, now_stamp):
                 continue
-            existing_reg = detect_portal_url(t, m, "", section_key=sec_key)
+            norm_t = normalize_persian(t)
+            if not norm_t or is_duplicate(norm_t, global_seen_titles):
+                continue
+            item_id = int(x.get("id", make_id(norm_t)))
+            if item_id in seen_ids[best_sec]:
+                continue
+            existing_reg = detect_portal_url(t, m, raw_msg, section_key=best_sec)
             if not existing_reg:
                 cand_reg = str(x.get("reg_url", "")).strip()
                 if cand_reg and not is_blocked_url(cand_reg):
                     existing_reg = cand_reg
             order_ts = int(x.get("_order") or jalali_str_to_ts(item_date, now_stamp))
             cleaned_item = {
-                "id": int(x.get("id", make_id(normalize_persian(t)))),
+                "id": item_id,
                 "type": detect_type(t, m),
-                "category": sec_key,
+                "category": best_sec,
                 "title": t,
                 "message": m,
                 "full_text": full_m,
@@ -804,12 +875,9 @@ def main():
             }
             if existing_reg:
                 cleaned_item["reg_url"] = existing_reg
-            items.append(cleaned_item)
-        section_items[sec_key] = items
-        seen_ids[sec_key] = {int(x.get("id", 0)) for x in items}
-        global_seen_titles.update(
-            normalize_persian(str(x.get("title", ""))) for x in items if x.get("title")
-        )
+            section_items[best_sec].append(cleaned_item)
+            seen_ids[best_sec].add(item_id)
+            global_seen_titles.add(norm_t)
 
     futures = []
     with ThreadPoolExecutor(max_workers=12) as executor:
@@ -823,13 +891,14 @@ def main():
             for entry in entries:
                 is_est = "e-estekhdam" in (src_name.lower() + " " + str(entry.get("summary", "")).lower())
                 title = clean_text_content(str(entry.get("title", "")), max_len=130, strip_links_and_tags_text=is_est)
-                summary = clean_text_content(str(entry.get("summary", "")), max_len=DEFAULT_SUMMARY_LEN, strip_links_and_tags_text=is_est)
+                summary = strip_leading_title_from_body(title, clean_text_content(str(entry.get("summary", "")), max_len=DEFAULT_SUMMARY_LEN, strip_links_and_tags_text=is_est))
                 full_text = clean_text_content(str(entry.get("full_text") or summary), max_len=DEFAULT_FULL_LEN, strip_links_and_tags_text=is_est)
                 raw_html = str(entry.get("raw_html", ""))
                 item_date = normalize_date_to_jalali(str(entry.get("date", "")), today_jalali)
                 if not title:
                     continue
-                if not is_section_relevant(sec_key, title, summary, full_text):
+                target_sec = resolve_best_section(sec_key, title, summary, full_text)
+                if not target_sec:
                     continue
                 if not is_fresh_news(item_date, f"{title} {full_text}", today_jalali, now_stamp):
                     continue
@@ -837,14 +906,14 @@ def main():
                 if not norm_title or is_duplicate(norm_title, global_seen_titles):
                     continue
                 item_id = make_id(norm_title)
-                if item_id in seen_ids[sec_key]:
+                if item_id in seen_ids[target_sec]:
                     continue
-                reg_url = detect_portal_url(title, summary, raw_html, section_key=sec_key)
+                reg_url = detect_portal_url(title, summary, raw_html, section_key=target_sec)
                 item_ts = int(entry.get("ts") or jalali_str_to_ts(item_date, now_stamp - idx))
                 item_obj = {
                     "id": item_id,
                     "type": detect_type(title, summary),
-                    "category": sec_key,
+                    "category": target_sec,
                     "title": title,
                     "message": summary or title,
                     "full_text": full_text or summary or title,
@@ -853,8 +922,8 @@ def main():
                 }
                 if reg_url:
                     item_obj["reg_url"] = reg_url
-                section_items[sec_key].append(item_obj)
-                seen_ids[sec_key].add(item_id)
+                section_items[target_sec].append(item_obj)
+                seen_ids[target_sec].add(item_id)
                 global_seen_titles.add(norm_title)
                 added += 1
                 if len(sample_dates) < 3:
