@@ -7,7 +7,6 @@ import socket
 import time
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
-from urllib.parse import urlparse
 import urllib.request
 
 IRAN_TZ = timezone(timedelta(hours=3, minutes=30))
@@ -85,7 +84,20 @@ NOTICES_KEYWORDS = [
 EXCLUDE_WORDS = [
     "تبلیغ", "تبلیغات", "رپورتاژ", "آگهی ویژه", "کد تخفیف", "پروکسی",
     "فیلترشکن", "کسب درآمد", "پورسانت", "هشدار هواشناسی", "هواشناسی",
+    "همکاران محترم", "ربات های ویژه", "ربات‌های ویژه", "گروه تلگرامی",
+    "کانال تلگرامی", "لینک گروه", "لینک کانال", "عضویت در گروه",
+    "عضویت در کانال", "پاداش معرفی", "تخفیف خیلی ویژه",
 ]
+
+EMOJI_PATTERN = re.compile(
+    "["
+    "\U0001F300-\U0001FAFF"
+    "\U00002600-\U000027BF"
+    "\U0000FE00-\U0000FE0F"
+    "\U0001F1E6-\U0001F1FF"
+    "]+",
+    flags=re.UNICODE,
+)
 
 
 def log(msg: str) -> None:
@@ -193,10 +205,20 @@ def clean_html_text(raw: str, max_len: int) -> str:
     txt = html_lib.unescape(raw)
     txt = re.sub(r"<br\s*/?>", " ", txt, flags=re.IGNORECASE)
     txt = re.sub(r"<[^>]+>", " ", txt)
+    txt = EMOJI_PATTERN.sub(" ", txt)
     txt = re.sub(r"https?://\S+|\bt\.me/\S+|@\w+|#\S+", " ", txt)
-    txt = re.sub(r"\s+", " ", txt).strip()
+    txt = re.sub(
+        r"(?:لینک\s+سامانه|آدرس\s+سامانه|آدرس\s+سایت\s*:?|لطفا\s+به\s+اشتراک\s+بگذارید|لطفاً\s+به\s+اشتراک\s+بگذارید)",
+        " ",
+        txt,
+        flags=re.IGNORECASE,
+    )
+    txt = re.sub(r"\s+", " ", txt).strip(" .،؛:")
     if len(txt) > max_len:
-        txt = txt[:max_len].rsplit(" ", 1)[0].strip() + "..."
+        cut = txt[:max_len]
+        if " " in cut:
+            cut = cut.rsplit(" ", 1)[0]
+        txt = cut.strip(" .،؛:") + "..."
     return txt
 
 
@@ -229,7 +251,7 @@ def parse_telegram_html(html_doc: str, today_jalali: str, now_stamp: int) -> lis
         if (now_stamp - jalali_str_to_ts(j_date, now_stamp)) / 86400.0 > MAX_STALE_DAYS:
             continue
         first_line = re.split(r"[\n\.!؟:]+", full_txt)[0].strip()
-        title = first_line[:110] if len(first_line) >= 8 else full_txt[:110]
+        title = (first_line[:110] if len(first_line) >= 8 else full_txt[:110]).strip(" .،؛:")
         summary = clean_html_text(tm.group(1), DEFAULT_SUMMARY_LEN)
         out.append({"title": title, "summary": summary, "full_text": full_txt, "date": j_date, "ts": ts_val})
     return out
@@ -257,7 +279,12 @@ def load_old_items(path: Path, today_jalali: str, now_stamp: int) -> list[dict]:
         for it in raw.get("items") or []:
             j_date = it.get("date") or today_jalali
             if (now_stamp - jalali_str_to_ts(j_date, now_stamp)) / 86400.0 <= MAX_STALE_DAYS:
-                valid.append(it)
+                cleaned_it = dict(it)
+                cleaned_it["title"] = clean_html_text(cleaned_it.get("title", ""), 110)
+                cleaned_it["summary"] = clean_html_text(cleaned_it.get("summary", ""), DEFAULT_SUMMARY_LEN)
+                cleaned_it["full_text"] = clean_html_text(cleaned_it.get("full_text", ""), DEFAULT_FULL_LEN)
+                cleaned_it["copy_text"] = f"📢 {cleaned_it['title']}\n📅 تاریخ: {cleaned_it.get('date', today_jalali)}\n\n{cleaned_it['summary']}"
+                valid.append(cleaned_it)
         return valid
     except Exception:
         return []
@@ -316,12 +343,13 @@ def collect_section(sec_key: str, cfg: dict, today_jalali: str, now_stamp: int) 
 
     if len(final) < MAX_ITEMS_PER_SECTION:
         for old in load_old_items(cfg["file"], today_jalali, now_stamp):
-            oid = old.get("id") or hashlib.sha1(norm_fa(old.get("title", "")).encode("utf-8")).hexdigest()[:12]
-            if oid not in seen:
-                seen.add(oid)
-                final.append(old)
-                if len(final) >= MAX_ITEMS_PER_SECTION:
-                    break
+            if match_keywords(sec_key, f"{old.get('title', '')} {old.get('full_text', '')}"):
+                oid = old.get("id") or hashlib.sha1(norm_fa(old.get("title", "")).encode("utf-8")).hexdigest()[:12]
+                if oid not in seen:
+                    seen.add(oid)
+                    final.append(old)
+                    if len(final) >= MAX_ITEMS_PER_SECTION:
+                        break
 
     final.sort(key=lambda x: -int(x.get("ts") or 0))
     log(f"[SECTION {sec_key}] پایان: {len(final[:MAX_ITEMS_PER_SECTION])} خبر در {time.monotonic() - t0:.1f}s")
@@ -376,7 +404,7 @@ def main() -> None:
     (DATA_DIR / "manifest.json").write_text(
         json.dumps(
             {
-                "version": 50,
+                "version": 51,
                 "updated_at": today_jalali,
                 "page_size": PAGE_SIZE,
                 "max_pages": MAX_PAGES,
