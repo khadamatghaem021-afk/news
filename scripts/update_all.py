@@ -1,4 +1,4 @@
-from concurrent.futures import ThreadPoolExecutor, as_completed, TimeoutError as FuturesTimeoutError
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
 import calendar
 import hashlib
 import html as html_lib
@@ -16,7 +16,7 @@ IRAN_TZ = timezone(timedelta(hours=3, minutes=30))
 DATA_DIR = Path("data")
 PAGE_SIZE = 5
 MAX_PAGES = 8
-MAX_ITEMS_PER_SECTION = PAGE_SIZE * MAX_PAGES  # ۴۰ خبر در ۸ صفحه ۵تایی
+MAX_ITEMS_PER_SECTION = PAGE_SIZE * MAX_PAGES
 DEFAULT_SUMMARY_LEN = 750
 DEFAULT_FULL_LEN = 1200
 
@@ -248,9 +248,8 @@ PERSIAN_MONTHS = {
 }
 
 MAX_STALE_DAYS = 45
-HTTP_TIMEOUT = 4
-SOURCE_FUTURE_TIMEOUT = 5
-SECTION_MAX_SECONDS = 12
+HTTP_TIMEOUT = 5
+SOURCE_TIMEOUT = 6
 MAX_DOWNLOAD_BYTES = 1200 * 1024
 USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -754,7 +753,7 @@ def write_manifest(updated_jalali: str, section_items: dict[str, list[dict]]) ->
             "active_items": active_cnt,
         }
     manifest = {
-        "version": 42,
+        "version": 43,
         "updated_at": updated_jalali,
         "page_size": PAGE_SIZE,
         "max_pages": MAX_PAGES,
@@ -1029,30 +1028,24 @@ def collect_section(sec_key: str, sec_cfg: dict, today_jalali: str, now_stamp: i
     log(f"[START] شروع بخش '{sec_key}' با {len(sources)} منبع...")
     gathered: list[dict] = []
 
-    pool = ThreadPoolExecutor(max_workers=min(8, max(1, len(sources))))
-    future_map = {
-        pool.submit(fetch_telegram_source, src, today_jalali, now_stamp): src["name"]
-        for src in sources
-    }
-
-    done_futs = set()
+    pool = ThreadPoolExecutor(max_workers=len(sources))
     try:
-        for fut in as_completed(future_map, timeout=SECTION_MAX_SECONDS):
-            done_futs.add(fut)
-            src_name = future_map[fut]
+        future_pairs = [
+            (src["name"], pool.submit(fetch_telegram_source, src, today_jalali, now_stamp))
+            for src in sources
+        ]
+        for src_name, fut in future_pairs:
             try:
-                res = fut.result(timeout=0.5)
+                res = fut.result(timeout=SOURCE_TIMEOUT)
                 gathered.extend(res)
                 log(f"[DONE] منبع '{src_name}': {len(res)} مورد خام")
             except FuturesTimeoutError:
-                log(f"[WARN] تایم‌اوت در منبع '{src_name}'")
+                fut.cancel()
+                log(f"[WARN] تایم‌اوت ({SOURCE_TIMEOUT}s) در منبع '{src_name}'")
             except Exception as exc:
                 log(f"[WARN] خطا در دریافت منبع '{src_name}': {exc}")
-    except FuturesTimeoutError:
-        pending = [name for f, name in future_map.items() if f not in done_futs]
-        log(f"[WARN] عبور از منابع کند بخش '{sec_key}' پس از {SECTION_MAX_SECONDS}s: {pending}")
-
-    pool.shutdown(wait=False)
+    finally:
+        pool.shutdown(wait=False)
 
     seen_hashes: set[str] = set()
     final_items: list[dict] = []
