@@ -1,10 +1,11 @@
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import ThreadPoolExecutor, as_completed, TimeoutError as FuturesTimeoutError
 import calendar
 import hashlib
 import html as html_lib
 import json
 import math
 import re
+import time
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from urllib.parse import urlparse
@@ -256,7 +257,9 @@ PERSIAN_MONTHS = {
 }
 
 MAX_STALE_DAYS = 45
-HTTP_TIMEOUT = 20
+HTTP_TIMEOUT = 10
+SOURCE_FUTURE_TIMEOUT = 15
+MAX_DOWNLOAD_BYTES = 2 * 1024 * 1024
 USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
     "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
@@ -791,7 +794,7 @@ def write_manifest(updated_jalali: str, section_items: dict[str, list[dict]]) ->
             "active_items": active_cnt,
         }
     manifest = {
-        "version": 38,
+        "version": 39,
         "updated_at": updated_jalali,
         "page_size": PAGE_SIZE,
         "max_pages": MAX_PAGES,
@@ -939,10 +942,13 @@ def _http_get_text(url: str) -> str:
             "User-Agent": USER_AGENT,
             "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
             "Accept-Language": "fa,en-US;q=0.9,en;q=0.8",
+            "Connection": "close",
         },
     )
     with urllib.request.urlopen(req, timeout=HTTP_TIMEOUT) as resp:
-        raw_bytes = resp.read()
+        raw_bytes = resp.read(MAX_DOWNLOAD_BYTES + 1)
+        if len(raw_bytes) > MAX_DOWNLOAD_BYTES:
+            raw_bytes = raw_bytes[:MAX_DOWNLOAD_BYTES]
         encoding = resp.headers.get_content_charset() or "utf-8"
         try:
             return raw_bytes.decode(encoding, errors="replace")
@@ -1098,8 +1104,10 @@ def collect_section(sec_key: str, sec_cfg: dict, today_jalali: str, now_stamp: i
     if not sources:
         return []
 
+    t0 = time.monotonic()
     gathered: list[dict] = []
-    with ThreadPoolExecutor(max_workers=min(8, max(1, len(sources)))) as pool:
+    pool = ThreadPoolExecutor(max_workers=min(8, max(1, len(sources))))
+    try:
         future_map = {}
         for src in sources:
             if src["type"] == "telegram":
@@ -1108,12 +1116,20 @@ def collect_section(sec_key: str, sec_cfg: dict, today_jalali: str, now_stamp: i
                 fut = pool.submit(fetch_rss_source, src, today_jalali, now_stamp)
             future_map[fut] = src["name"]
 
-        for fut in as_completed(future_map):
-            try:
-                res = fut.result()
-                gathered.extend(res)
-            except Exception as exc:
-                print(f"[WARN] خطا در دریافت منبع '{future_map[fut]}': {exc}")
+        try:
+            for fut in as_completed(future_map, timeout=SOURCE_FUTURE_TIMEOUT + 5):
+                src_name = future_map[fut]
+                try:
+                    res = fut.result(timeout=SOURCE_FUTURE_TIMEOUT)
+                    gathered.extend(res)
+                except FuturesTimeoutError:
+                    print(f"[WARN] تایم‌اوت در دریافت منبع '{src_name}'")
+                except Exception as exc:
+                    print(f"[WARN] خطا در دریافت منبع '{src_name}': {exc}")
+        except FuturesTimeoutError:
+            print(f"[WARN] پایان مهلت دریافت بخش '{sec_key}' پس از {time.monotonic() - t0:.1f}s")
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
 
     seen_hashes: set[str] = set()
     final_items: list[dict] = []
@@ -1144,6 +1160,7 @@ def collect_section(sec_key: str, sec_cfg: dict, today_jalali: str, now_stamp: i
             -int(x.get("score") or 0),
         )
     )
+    print(f"[INFO] بخش '{sec_key}': {len(final_items[:MAX_ITEMS_PER_SECTION])} خبر در {time.monotonic() - t0:.1f}s")
     return final_items[:MAX_ITEMS_PER_SECTION]
 
 
@@ -1176,6 +1193,7 @@ def build_important_items(all_sections: dict[str, list[dict]]) -> list[dict]:
 
 
 def main() -> None:
+    start_all = time.monotonic()
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     now_ir = get_iran_now()
     now_stamp = int(now_ir.timestamp())
@@ -1208,7 +1226,7 @@ def main() -> None:
         )
 
     write_manifest(today_jalali, section_items)
-    print(f"[OK] به‌روزرسانی اخبار در تاریخ {today_jalali} انجام شد.")
+    print(f"[OK] به‌روزرسانی اخبار در تاریخ {today_jalali} ظرف {time.monotonic() - start_all:.1f}s انجام شد.")
 
 
 if __name__ == "__main__":
