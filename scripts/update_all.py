@@ -257,9 +257,10 @@ PERSIAN_MONTHS = {
 }
 
 MAX_STALE_DAYS = 45
-HTTP_TIMEOUT = 7
-SOURCE_FUTURE_TIMEOUT = 9
-MAX_DOWNLOAD_BYTES = 1500 * 1024
+HTTP_TIMEOUT = 4
+SOURCE_FUTURE_TIMEOUT = 5
+SECTION_MAX_SECONDS = 12
+MAX_DOWNLOAD_BYTES = 1200 * 1024
 USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
     "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
@@ -798,7 +799,7 @@ def write_manifest(updated_jalali: str, section_items: dict[str, list[dict]]) ->
             "active_items": active_cnt,
         }
     manifest = {
-        "version": 40,
+        "version": 41,
         "updated_at": updated_jalali,
         "page_size": PAGE_SIZE,
         "max_pages": MAX_PAGES,
@@ -1115,24 +1116,27 @@ def collect_section(sec_key: str, sec_cfg: dict, today_jalali: str, now_stamp: i
     pool = ThreadPoolExecutor(max_workers=min(8, max(1, len(sources))))
     future_map = {}
     for src in sources:
-        if src["type"] == "telegram":
-            fut = pool.submit(fetch_telegram_source, src, today_jalali, now_stamp)
-        else:
-            fut = pool.submit(fetch_rss_source, src, today_jalali, now_stamp)
+        fn = fetch_telegram_source if src["type"] == "telegram" else fetch_rss_source
+        fut = pool.submit(fn, src, today_jalali, now_stamp)
         future_map[fut] = src["name"]
 
-    for fut in list(future_map.keys()):
-        src_name = future_map[fut]
-        try:
-            res = fut.result(timeout=SOURCE_FUTURE_TIMEOUT)
-            gathered.extend(res)
-            log(f"[DONE] منبع '{src_name}': {len(res)} مورد خام")
-        except FuturesTimeoutError:
-            log(f"[WARN] تایم‌اوت ({SOURCE_FUTURE_TIMEOUT}s) در منبع '{src_name}'")
-        except Exception as exc:
-            log(f"[WARN] خطا در دریافت منبع '{src_name}': {exc}")
+    done_futs = set()
+    try:
+        for fut in as_completed(future_map, timeout=SECTION_MAX_SECONDS):
+            done_futs.add(fut)
+            src_name = future_map[fut]
+            try:
+                res = fut.result(timeout=0.5)
+                gathered.extend(res)
+                log(f"[DONE] منبع '{src_name}': {len(res)} مورد خام")
+            except FuturesTimeoutError:
+                log(f"[WARN] تایم‌اوت در منبع '{src_name}'")
+            except Exception as exc:
+                log(f"[WARN] خطا در دریافت منبع '{src_name}': {exc}")
+    except FuturesTimeoutError:
+        pending = [name for f, name in future_map.items() if f not in done_futs]
+        log(f"[WARN] عبور از منابع کند بخش '{sec_key}' پس از {SECTION_MAX_SECONDS}s: {pending}")
 
-    # آزادسازی تردها بدون معطل نگه‌داشتن کل اسکریپت در صورت گیر کردن یک سوکت
     pool.shutdown(wait=False)
 
     seen_hashes: set[str] = set()
