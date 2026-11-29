@@ -140,7 +140,7 @@ STRICT_EXCLUDE_KEYWORDS = [
     "وزش باد", "پایداری جو",
     "آرای ارود سورن", "ارود سورن", "دستگاه کارآمد", "پیشنهاد عالی برای همکاران",
     "درآمد آسان", "معرفی امکان دریافت", "امکان دریافت پاداش",
-    "بلوار وکیل",
+    "بلوار وکیل", "مرکز اطلاع رسانی", "مرکز اطلاع‌رسانی",
 ]
 
 BLOCKED_LINK_DOMAINS = (
@@ -193,6 +193,9 @@ SECTIONS = {
             {"type": "telegram", "name": "تلگرام اخبار کافی‌نت", "url": "https://t.me/s/akhbar_cafenet"},
             {"type": "telegram", "name": "تلگرام نرخ‌نامه", "url": "https://t.me/s/nerkh_net"},
             {"type": "telegram", "name": "تلگرام ارتباط با ادمین‌ها", "url": "https://t.me/s/ertebat_ba_adminhaa2"},
+            {"type": "telegram", "name": "تلگرام کافی‌نت تهران", "url": "https://t.me/s/cafenet_tehrann"},
+            {"type": "telegram", "name": "تلگرام سی‌ان نیوز", "url": "https://t.me/s/CN_news"},
+            {"type": "telegram", "name": "تلگرام مستر کافی‌نت", "url": "https://t.me/s/mrcofinet"},
             {"type": "rss", "name": "دستیار کافی‌نت", "url": "https://onlinecofe.ir/news/feed/"},
             {"type": "rss", "name": "کافی نتی", "url": "https://cafeneti.com/feed/"},
             {"type": "rss", "name": "کافی نت آنلاین", "url": "https://cofeeenet.ir/feed/"},
@@ -227,10 +230,12 @@ SECTIONS = {
 CHANNEL_STRIP_TERMS = [
     "CoffeenetManager", "akhbar_cafenet", "nerkh_net", "ertebat_ba_adminhaa2",
     "sabtnamkh0dro", "madaras_da", "eestekhdam_com", "taxpress",
+    "cafenet_tehrann", "CN_news", "mrcofinet",
     "کافی نت منیجر", "کافی‌نت منیجر", "اخبار کافی نت", "اخبار کافی‌نت",
     "نرخ نامه کافی نت", "نرخ‌نامه کافی‌نت", "ارتباط با ادمین",
     "ثبت نام خودرو", "ثبت‌نام خودرو", "اخبار آموزش و پرورش",
     "دستیار کافی نت", "دستیار کافی‌نت", "کافی نتی", "کافی نت آنلاین", "کافی‌نت آنلاین",
+    "کافی نت تهران", "کافی‌نت تهران", "مستر کافی نت", "مستر کافی‌نت",
     "کانال نرخنامه و اخبار کافی نت", "کانال نرخنامه و اخبار کافی‌نت",
     "نرخنامه و اخبار کافی نت", "نرخنامه و اخبار کافی‌نت",
     "اخبار کافی نت کشوری", "اخبار کافی‌نت کشوری",
@@ -453,8 +458,9 @@ def is_ad_or_promo(title: str, summary: str, full_text: str = "") -> bool:
         r"پاداش\s+معرفی",
         r"امکان\s+استخدام\s+و\s+همکاری",
         r"تخفیف\s+خیلی\s+ویژه\s+به\s+دوستان\s+همکار",
-        r"(?:شماره\s*تماس|تماس\s*با\s*ما|تلفن\s*تماس|سفارش|پشتیبانی)\s*[:\s]*09\d{9}",
-        r"آدرس\s*[:\s]*[^\n]{5,80}\b09\d{9}\b",
+        r"(?:شماره\s*تماس|تماس\s*با\s*ما|تلفن\s*تماس|تلفن|سفارش|پشتیبانی)\s*[:\s]*0\d{2,10}",
+        r"آدرس\s*[:\s]*[^\n]{3,120}(?:تلفن|تماس|بلوار|خیابان|کوچه|0\d{2,10})",
+        r"(?:مراجعه\s+نمایید|مراجعه\s+کنید)[^\n\.!؟]{0,80}(?:کانال|ایتا|بله|روبیکا|تلگرام|تلفن|آدرس|کافی)",
     ]
     for pat in promo_patterns:
         if re.search(pat, lat, flags=re.IGNORECASE):
@@ -473,6 +479,21 @@ def is_ad_or_promo(title: str, summary: str, full_text: str = "") -> bool:
 def strip_channel_promos(text: str) -> str:
     if not text:
         return ""
+    lat_text = _persian_digits_to_latin(text)
+    lat_text = re.sub(
+        r"(?:برای\s+ثبت[\s‌]?نام\s+)?(?:می\s*توانید|میتوانید)\s+به\s+[^\n\.!؟]{0,45}?(?:مراجعه\s+نمایید|مراجعه\s+کنید)[^\n\.!؟]{0,160}(?:[\.!؟]|$)",
+        "",
+        lat_text,
+        flags=re.IGNORECASE,
+    )
+    lat_text = re.sub(
+        r"(?:آدرس\s*(?:کانال\s*)?(?:در\s+)?(?:تلگرام\s*(?:و\s*)?)?(?:ایتا\s*(?:و\s*)?)?(?:بله\s*(?:و\s*)?)?(?:روبیکا\s*)?[:：]?|مرکز\s+اطلاع[\s‌]?رسانی\s+[^\s/،؛:]+|تلفن\s*[:：]?)\s*[^\n\.!؟]{0,140}(?:[\.!؟]|$)",
+        "",
+        lat_text,
+        flags=re.IGNORECASE,
+    )
+    lat_text = re.sub(r"\b0\d{2,3}[- ]?\d{6,8}\b", "", lat_text)
+    text = lat_text
     text = re.sub(
         r"(?:کانال\s+)?نرخنامه\s+و\s+اخبار\s+کافی\s*[‌\s]?نت[^\n\.!؟]{0,90}(?:[\.!؟]|$)",
         "",
@@ -770,7 +791,7 @@ def write_manifest(updated_jalali: str, section_items: dict[str, list[dict]]) ->
             "active_items": active_cnt,
         }
     manifest = {
-        "version": 36,
+        "version": 38,
         "updated_at": updated_jalali,
         "page_size": PAGE_SIZE,
         "max_pages": MAX_PAGES,
@@ -819,7 +840,6 @@ def strip_inline_links_and_hashtags(text: str) -> str:
     text = re.sub(r"#[^\s،؛:)!؟\]]+", " ", text)
     text = text.replace("#", " ")
 
-    # حذف حروف اضافه معلق پس از حذف لینک، آیدی یا هشتگ
     dangling_preps = r"(?:در|به|از|تا|با|برای|از\s+طریق|از\s+سوی|از\s+بابت|مربوط\s+به|واقع\s+در|قابل\s+دسترس\s+در)"
     for _ in range(2):
         text = re.sub(
@@ -848,7 +868,6 @@ def clean_text_content(raw: str, max_len: int = DEFAULT_SUMMARY_LEN, strip_links
     text = re.sub(r"class\s*=\s*[\"']?emoji[\"']?[^>]*", " ", text, flags=re.IGNORECASE)
     text = re.sub(r"style\s*=\s*[\"']?background-image\s*:[^\"']*\)?", " ", text, flags=re.IGNORECASE)
     text = re.sub(r"background-image\s*:\s*url\([^)]*\)?", " ", text, flags=re.IGNORECASE)
-    # حذف آیدی‌ها پیش از پاک‌سازی حروف اضافه معلق
     text = re.sub(r"@[A-Za-z0-9_]{2,}", " ", text)
     text = re.sub(
         r"(ادامه مطلب|بیشتر بخوانید|منبع\s*:.*|انتهای پیام.*|عضویت در کانال.*|لینک کانال.*|جوین در.*|ما را دنبال کنید.*)",
