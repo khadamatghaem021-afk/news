@@ -248,9 +248,8 @@ PERSIAN_MONTHS = {
 }
 
 MAX_STALE_DAYS = 45
-HTTP_TIMEOUT = 4
-GLOBAL_MAX_SECONDS = 25
-MAX_DOWNLOAD_BYTES = 1000 * 1024
+HTTP_TIMEOUT = 7
+MAX_DOWNLOAD_BYTES = 1200 * 1024
 USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
     "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
@@ -753,7 +752,7 @@ def write_manifest(updated_jalali: str, section_items: dict[str, list[dict]]) ->
             "active_items": active_cnt,
         }
     manifest = {
-        "version": 44,
+        "version": 45,
         "updated_at": updated_jalali,
         "page_size": PAGE_SIZE,
         "max_pages": MAX_PAGES,
@@ -930,7 +929,7 @@ def fetch_telegram_source(source: dict, today_jalali: str, now_stamp: int, timeo
             flags=re.DOTALL,
         )
 
-    for block in msg_blocks[-25:]:
+    for block in msg_blocks[-35:]:
         text_m = re.search(
             r'<div class="tgme_widget_message_text[^"]*"[^>]*>(.*?)</div>',
             block,
@@ -1019,7 +1018,27 @@ def build_section_item(raw_item: dict, section: str, today_jalali: str, now_stam
     }
 
 
-def collect_section(sec_key: str, sec_cfg: dict, today_jalali: str, now_stamp: int, global_start: float) -> list[dict]:
+def load_existing_section_items(sec_cfg: dict, today_jalali: str, now_stamp: int) -> list[dict]:
+    path: Path = sec_cfg["file"]
+    if not path.exists():
+        return []
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        old_items = data.get("items") or []
+        valid: list[dict] = []
+        for it in old_items:
+            if not isinstance(it, dict):
+                continue
+            d_str = it.get("date") or today_jalali
+            txt = f"{it.get('title', '')} {it.get('summary', '')}"
+            if is_fresh_news(d_str, txt, today_jalali, now_stamp):
+                valid.append(it)
+        return valid
+    except Exception:
+        return []
+
+
+def collect_section(sec_key: str, sec_cfg: dict, today_jalali: str, now_stamp: int) -> list[dict]:
     sources = sec_cfg.get("sources") or []
     if not sources:
         return []
@@ -1029,16 +1048,12 @@ def collect_section(sec_key: str, sec_cfg: dict, today_jalali: str, now_stamp: i
     gathered: list[dict] = []
 
     for src in sources:
-        if time.monotonic() - global_start >= GLOBAL_MAX_SECONDS:
-            log(f"[WARN] رسیدن به سقف زمانی کل ({GLOBAL_MAX_SECONDS}s)؛ باقی منابع رد شدند.")
-            break
-        remaining = max(1.0, min(float(HTTP_TIMEOUT), GLOBAL_MAX_SECONDS - (time.monotonic() - global_start)))
         try:
-            res = fetch_telegram_source(src, today_jalali, now_stamp, timeout=remaining)
+            res = fetch_telegram_source(src, today_jalali, now_stamp, timeout=HTTP_TIMEOUT)
             gathered.extend(res)
             log(f"[DONE] منبع '{src['name']}': {len(res)} مورد خام")
         except Exception as exc:
-            log(f"[WARN] رد شدن منبع '{src['name']}': {exc}")
+            log(f"[WARN] خطا در منبع '{src['name']}': {exc}")
 
     seen_hashes: set[str] = set()
     final_items: list[dict] = []
@@ -1061,6 +1076,19 @@ def collect_section(sec_key: str, sec_cfg: dict, today_jalali: str, now_stamp: i
             continue
         seen_hashes.add(dedup_key)
         final_items.append(built)
+
+    # تکمیل با خبرهای تازه قبلی در صورت کم بودن تعداد آیتم‌ها به دلیل تایم‌اوت یک کانال
+    if len(final_items) < MAX_ITEMS_PER_SECTION:
+        for old_it in load_existing_section_items(sec_cfg, today_jalali, now_stamp):
+            dedup_key = hashlib.md5(
+                f"{normalize_persian(old_it.get('title', ''))}|{normalize_persian(old_it.get('summary', '')[:100])}".encode("utf-8")
+            ).hexdigest()
+            if dedup_key in seen_hashes:
+                continue
+            seen_hashes.add(dedup_key)
+            final_items.append(old_it)
+            if len(final_items) >= MAX_ITEMS_PER_SECTION:
+                break
 
     final_items.sort(
         key=lambda x: (
@@ -1112,7 +1140,7 @@ def main() -> None:
 
     section_items: dict[str, list[dict]] = {}
     for sec_key in ("cafenet", "cars", "exams", "notices"):
-        section_items[sec_key] = collect_section(sec_key, SECTIONS[sec_key], today_jalali, now_stamp, start_all)
+        section_items[sec_key] = collect_section(sec_key, SECTIONS[sec_key], today_jalali, now_stamp)
 
     section_items["important"] = build_important_items(section_items)
 
