@@ -181,7 +181,6 @@ PORTAL_RULES = [
     (["ثنا", "ابلاغیه", "قوه قضاییه", "عدل ایران"], "https://adliran.ir"),
 ]
 
-# فقط کانال‌های تلگرام (سایت‌های RSS حذف شده‌اند)
 SECTIONS = {
     "important": {
         "file": DATA_DIR / "important.json",
@@ -195,8 +194,6 @@ SECTIONS = {
             {"type": "telegram", "name": "تلگرام نرخ‌نامه", "url": "https://t.me/s/nerkh_net"},
             {"type": "telegram", "name": "تلگرام ارتباط با ادمین‌ها", "url": "https://t.me/s/ertebat_ba_adminhaa2"},
             {"type": "telegram", "name": "تلگرام کافی‌نت تهران", "url": "https://t.me/s/cafenet_tehrann"},
-            {"type": "telegram", "name": "تلگرام CN News", "url": "https://t.me/s/CN_news"},
-            {"type": "telegram", "name": "تلگرام مستر کافی‌نت", "url": "https://t.me/s/mrcofinet"},
         ],
     },
     "cars": {
@@ -222,11 +219,11 @@ SECTIONS = {
 
 CHANNEL_STRIP_TERMS = [
     "CoffeenetManager", "akhbar_cafenet", "nerkh_net", "ertebat_ba_adminhaa2",
-    "cafenet_tehrann", "CN_news", "cn_news", "mrcofinet",
+    "cafenet_tehrann",
     "sabtnamkh0dro", "madaras_da", "eestekhdam_com", "taxpress",
     "کافی نت منیجر", "کافی‌نت منیجر", "اخبار کافی نت", "اخبار کافی‌نت",
     "نرخ نامه کافی نت", "نرخ‌نامه کافی‌نت", "ارتباط با ادمین",
-    "کافی نت تهران", "کافی‌نت تهران", "مستر کافی نت", "مستر کافی‌نت",
+    "کافی نت تهران", "کافی‌نت تهران",
     "ثبت نام خودرو", "ثبت‌نام خودرو", "اخبار آموزش و پرورش",
     "دستیار کافی نت", "دستیار کافی‌نت", "کافی نتی", "کافی نت آنلاین", "کافی‌نت آنلاین",
     "کانال نرخنامه و اخبار کافی نت", "کانال نرخنامه و اخبار کافی‌نت",
