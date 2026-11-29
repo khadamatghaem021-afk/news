@@ -1,5 +1,5 @@
 {
-  "version": 50,
+  "version": 51,
   "updated_at": "1405/09/08",
   "page_size": 5,
   "max_pages": 8,
@@ -20,24 +20,24 @@
     },
     "cars": {
       "file": "cars.json",
-      "total_items": 24,
-      "total_pages": 5,
-      "today_items": 5,
-      "active_items": 24
+      "total_items": 31,
+      "total_pages": 7,
+      "today_items": 7,
+      "active_items": 31
     },
     "exams": {
       "file": "exams.json",
-      "total_items": 27,
-      "total_pages": 6,
-      "today_items": 18,
-      "active_items": 27
+      "total_items": 34,
+      "total_pages": 7,
+      "today_items": 25,
+      "active_items": 34
     },
     "notices": {
       "file": "notices.json",
-      "total_items": 34,
-      "total_pages": 7,
-      "today_items": 8,
-      "active_items": 34
+      "total_items": 40,
+      "total_pages": 8,
+      "today_items": 10,
+      "active_items": 40
     }
   }
 }
