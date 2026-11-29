@@ -552,8 +552,126 @@ def extract_deadline_info(text: str) -> str:
     return ""
 
 
-def detect_badge_label(title: str, summary: str, item_type: str) -> str:
+
+PORTAL_DISPLAY_NAMES = {
+    "https://esale.ikco.ir": "فروش اینترنتی ایران‌خودرو",
+    "https://saipa.iranecar.com": "فروش اینترنتی سایپا",
+    "https://bahman.iranecar.com": "فروش اینترنتی بهمن‌موتور",
+    "https://customer.kermanmotor.com": "پرتال مشتریان کرمان‌موتور",
+    "https://mvm.iranecar.com": "فروش اینترنتی مدیران‌خودرو",
+    "https://salecars.ir": "سامانه یکپارچه خودروهای وارداتی",
+    "https://saleauto.ir": "سامانه یکپارچه عرضه خودرو",
+    "https://nnhk.ir": "سامانه نوسازی ناوگان و اسقاط",
+    "https://nobatdehi.epolice.ir": "سامانه نوبت‌دهی تعویض پلاک",
+    "https://reg.pnu.ac.ir": "سامانه جامع دانشگاه پیام‌نور",
+    "https://monada.iau.ir": "سامانه منادا (دانشگاه آزاد)",
+    "https://azmoon.org": "مرکز سنجش و پذیرش دانشگاه آزاد",
+    "https://my.sanjesh.org": "درگاه جامع سازمان سنجش",
+    "https://my.medu.ir": "پنجره واحد خدمات آموزش و پرورش (مای‌مدیو)",
+    "https://hemayat.mcls.gov.ir": "سامانه حمایت معیشتی و کالابرگ",
+    "https://www.sejam.ir": "سامانه سجام",
+    "https://www.sahamedalat.ir": "درگاه سهام عدالت",
+    "https://my.tax.gov.ir": "درگاه ملی خدمات مالیاتی",
+    "https://fcp.niopdc.ir": "سامانه درخواست کارت سوخت",
+    "https://sakha.epolice.ir": "درگاه خدمات الکترونیک انتظامی (سخا)",
+    "https://my.haj.ir": "پنجره واحد خدمات سازمان حج و زیارت",
+    "https://ncr.ir": "سازمان ثبت احوال کشور",
+    "https://adliran.ir": "سامانه عدل ایران (ثنا)",
+}
+
+
+def get_portal_display_name(reg_url: str) -> str:
+    if not reg_url:
+        return ""
+    clean_u = reg_url.rstrip("/")
+    for k, v in PORTAL_DISPLAY_NAMES.items():
+        if clean_u.startswith(k.rstrip("/")):
+            return v
+    try:
+        host = urlparse(reg_url).netloc.lower().replace("www.", "")
+        return f"سامانه ({host})" if host else ""
+    except Exception:
+        return ""
+
+
+def extract_requirements_list(text: str) -> list[str]:
+    """استخراج خودکار شرایط و مدارک کلیدی از متن اطلاعیه برای نمایش سریع در کارت"""
+    if not text:
+        return []
+    lat = _persian_digits_to_latin(text)
+    norm = normalize_persian(lat)
+    reqs: list[str] = []
+
+    checks = [
+        (["حساب وکالتی", "وکالتی کردن", "وکالتی"], "نیاز به حساب وکالتی"),
+        (["طرح جوانی جمعیت", "مادران", "فرزند دوم"], "شامل طرح حمایت از خانواده و جوانی جمعیت"),
+        (["خودرو فرسوده", "طرح فرسوده", "اسقاط"], "شامل طرح جایگزینی خودروهای فرسوده"),
+        (["گواهینامه رانندگی", "دارا بودن گواهینامه"], "داشتن گواهینامه معتبر"),
+        (["پلاک فعال", "عدم داشتن پلاک"], "بررسی وضعیت پلاک انتظامی فعال"),
+        (["کارت ملی", "شناسنامه", "مدارک هویتی"], "مدارک هویتی (کارت ملی و شناسنامه)"),
+        (["کد سخا", "نظام وظیفه", "پایان خدمت", "معافیت تحصیلی"], "تعیین وضعیت نظام وظیفه / کد سخا"),
+        (["معدل", "ریزنمرات", "مدرک تحصیلی", "دانشنامه"], "مدرک تحصیلی و معدل"),
+        (["سیم کارت به نام", "سیم‌کارت به نام", "شماره همراه به نام"], "سیم‌کارت به نام شخص متقاضی"),
+        (["کد پستی", "تاییدیه کد پستی", "سامانه املاک"], "کد پستی معتبر / ثبت در سامانه املاک"),
+        (["سجام", "کد بورسی"], "ثبت‌نام در سامانه سجام"),
+        (["اظهارنامه", "تبصره ماده 100", "تبصره 100"], "ارائه اظهارنامه / فرم مالیاتی"),
+    ]
+    for keywords, label in checks:
+        if any(normalize_persian(kw) in norm for kw in keywords):
+            if label not in reqs:
+                reqs.append(label)
+
+    # استخراج مبلغ بلوکه یا هزینه ثبت‌نام در صورت وجود
+    m_amount = re.search(
+        r"((?:مبلغ|وجوه|مسدودی|بلوکه|هزینه ثبت[\s‌]?نام)[^\.،؛\n]{0,30}?\d[\d,\.]{1,15}\s*(?:میلیون\s+تومان|تومان|ریال))",
+        lat,
+    )
+    if m_amount:
+        amt_clean = re.sub(r"\s+", " ", m_amount.group(1)).strip()
+        if len(amt_clean) <= 65:
+            reqs.append(amt_clean)
+
+    return reqs[:4]
+
+
+def is_deadline_expired(deadline_str: str, today_jalali: str, now_stamp: int) -> bool:
+    """بررسی اینکه آیا تاریخ پایان مهلت ذکرشده در خبر از امروز گذشته است یا خیر"""
+    if not deadline_str:
+        return False
+    lat = _persian_digits_to_latin(deadline_str)
+    cur_y = int(today_jalali.split("/")[0]) if "/" in today_jalali else 1405
+    cur_m = int(today_jalali.split("/")[1]) if "/" in today_jalali else 1
+
+    # اگر بازه عددی بود تاریخ دوم را بردار
+    num_dates = re.findall(r"\b(13\d{2}|14\d{2})[/-](\d{1,2})[/-](\d{1,2})\b", lat)
+    if num_dates:
+        jy, jm, jd = int(num_dates[-1][0]), int(num_dates[-1][1]), int(num_dates[-1][2])
+        if 1 <= jm <= 12 and 1 <= jd <= 31:
+            end_j = f"{jy:04d}/{jm:02d}/{jd:02d}"
+            end_ts = jalali_str_to_ts(end_j, now_stamp) + 86399
+            return now_stamp > end_ts
+
+    # اگر تاریخ حروفی بود آخرین تاریخ موجود در رشته مهلت را بردار
+    word_dates = []
+    for m_name, m_num in PERSIAN_MONTHS.items():
+        for m_p in re.finditer(rf"\b(\d{{1,2}})\s+{re.escape(m_name)}(?:\s+(13\d{{2}}|14\d{{2}}))?\b", lat):
+            jd = int(m_p.group(1))
+            jy = int(m_p.group(2)) if m_p.group(2) else (cur_y - 1 if m_num - cur_m > 6 else cur_y)
+            if 1 <= jd <= 31:
+                word_dates.append((m_p.start(), f"{jy:04d}/{m_num:02d}/{jd:02d}"))
+    if word_dates:
+        word_dates.sort(key=lambda x: x[0])
+        end_j = word_dates[-1][1]
+        end_ts = jalali_str_to_ts(end_j, now_stamp) + 86399
+        return now_stamp > end_ts
+
+    return False
+
+
+def detect_badge_label(title: str, summary: str, item_type: str, expired: bool = False) -> str:
     """تولید برچسب فارسی دقیق و کاربردی برای نمایش روی کارت خبر"""
+    if expired:
+        return "پایان مهلت"
     norm = normalize_persian(f"{title} {summary}")
     if any(k in norm for k in ["تمدید مهلت", "تمدید شد", "تمدید ثبت نام"]):
         return "تمدید مهلت"
@@ -719,8 +837,8 @@ def is_section_relevant(section_key: str, title: str, summary: str, full_text: s
     return False
 
 
-def is_important_item(title: str, summary: str, item_type: str) -> bool:
-    if is_ad_or_promo(title, summary):
+def is_important_item(title: str, summary: str, item_type: str, expired: bool = False) -> bool:
+    if expired or is_ad_or_promo(title, summary):
         return False
     if item_type == "alert":
         return True
@@ -742,18 +860,40 @@ def make_id(seed: str) -> int:
     return int(digest[:8], 16)
 
 
-def is_duplicate(norm_title: str, seen_titles: set[str]) -> bool:
-    if norm_title in seen_titles:
-        return True
+def find_matching_title(norm_title: str, seen_title_map: dict[str, dict]) -> dict | None:
+    if norm_title in seen_title_map:
+        return seen_title_map[norm_title]
     words_a = set(norm_title.split())
     if len(words_a) >= 5:
-        for existing in seen_titles:
-            words_b = set(existing.split())
+        for existing_norm, item_ref in seen_title_map.items():
+            words_b = set(existing_norm.split())
             if words_b:
                 overlap = len(words_a & words_b) / min(len(words_a), len(words_b))
-                if overlap >= 0.96:
-                    return True
-    return False
+                if overlap >= 0.92:
+                    return item_ref
+    return None
+
+
+def merge_duplicate_item(existing: dict, new_summary: str, new_full: str, new_reg_url: str, new_deadline: str, new_reqs: list[str]) -> None:
+    """ادغام هوشمند جزئیات تکمیلی خبر تکراری از منبع دوم بدون ساخت کارت تکراری"""
+    if len(new_summary) > len(existing.get("message", "")) + 30:
+        existing["message"] = new_summary
+    if len(new_full) > len(existing.get("full_text", "")) + 30:
+        existing["full_text"] = new_full
+    if new_reg_url and not existing.get("reg_url"):
+        existing["reg_url"] = new_reg_url
+        p_name = get_portal_display_name(new_reg_url)
+        if p_name:
+            existing["portal_name"] = p_name
+    if new_deadline and not existing.get("deadline"):
+        existing["deadline"] = new_deadline
+    if new_reqs:
+        merged_reqs = list(existing.get("requirements", []))
+        for r in new_reqs:
+            if r not in merged_reqs:
+                merged_reqs.append(r)
+        if merged_reqs:
+            existing["requirements"] = merged_reqs[:4]
 
 
 def load_json_data(path: Path):
@@ -906,7 +1046,7 @@ def main():
     today_jalali = get_today_jalali_str(now_ir)
     section_items: dict[str, list[dict]] = {}
     seen_ids: dict[str, set[int]] = {}
-    global_seen_titles: set[str] = set()
+    global_seen_titles: dict[str, dict] = {}
 
     for sec_key in SECTIONS:
         section_items[sec_key] = []
@@ -930,7 +1070,6 @@ def main():
             elif isinstance(raw_data, list):
                 raw_items.extend(raw_data)
 
-        items = []
         for x in raw_items:
             raw_t = str(x.get("title", "")).rstrip(".")
             t = clean_text_content(raw_t, max_len=120)
@@ -945,23 +1084,30 @@ def main():
             if not is_fresh_news(item_date, f"{t} {full_m}", today_jalali, now_stamp):
                 continue
             norm_t = normalize_persian(t)
-            if not norm_t or is_duplicate(norm_t, global_seen_titles):
-                continue
-            item_id = int(x.get("id", make_id(norm_t)))
-            if item_id in seen_ids[best_sec]:
+            if not norm_t:
                 continue
             existing_reg = detect_portal_url(t, m, raw_msg, section_key=best_sec)
             if not existing_reg:
                 cand_reg = str(x.get("reg_url", "")).strip()
                 if cand_reg and not is_blocked_url(cand_reg):
                     existing_reg = cand_reg
-            order_ts = int(x.get("_order") or jalali_str_to_ts(item_date, now_stamp))
-            item_type = detect_type(t, m)
             deadline_str = extract_deadline_info(f"{t} {full_m}")
+            reqs_list = extract_requirements_list(f"{t} {full_m}")
+            matched_existing = find_matching_title(norm_t, global_seen_titles)
+            if matched_existing is not None:
+                merge_duplicate_item(matched_existing, m, full_m, existing_reg, deadline_str, reqs_list)
+                continue
+            item_id = int(x.get("id", make_id(norm_t)))
+            if item_id in seen_ids[best_sec]:
+                continue
+            order_ts = int(x.get("_order") or jalali_str_to_ts(item_date, now_stamp))
+            expired = is_deadline_expired(deadline_str, today_jalali, now_stamp)
+            item_type = "info" if expired else detect_type(t, m)
             cleaned_item = {
                 "id": item_id,
                 "type": item_type,
-                "badge": detect_badge_label(t, m, item_type),
+                "badge": detect_badge_label(t, m, item_type, expired=expired),
+                "is_expired": expired,
                 "category": best_sec,
                 "title": t,
                 "message": m,
@@ -971,11 +1117,16 @@ def main():
             }
             if deadline_str:
                 cleaned_item["deadline"] = deadline_str
+            if reqs_list:
+                cleaned_item["requirements"] = reqs_list
             if existing_reg:
                 cleaned_item["reg_url"] = existing_reg
+                p_name = get_portal_display_name(existing_reg)
+                if p_name:
+                    cleaned_item["portal_name"] = p_name
             section_items[best_sec].append(cleaned_item)
             seen_ids[best_sec].add(item_id)
-            global_seen_titles.add(norm_t)
+            global_seen_titles[norm_t] = cleaned_item
 
     futures = []
     with ThreadPoolExecutor(max_workers=12) as executor:
@@ -985,6 +1136,7 @@ def main():
         for idx, fut in enumerate(as_completed(futures)):
             sec_key, src_name, entries = fut.result()
             added = 0
+            merged_cnt = 0
             sample_dates = []
             for entry in entries:
                 is_est = "e-estekhdam" in (src_name.lower() + " " + str(entry.get("summary", "")).lower())
@@ -1001,19 +1153,27 @@ def main():
                 if not is_fresh_news(item_date, f"{title} {full_text}", today_jalali, now_stamp):
                     continue
                 norm_title = normalize_persian(title)
-                if not norm_title or is_duplicate(norm_title, global_seen_titles):
+                if not norm_title:
+                    continue
+                reg_url = detect_portal_url(title, summary, raw_html, section_key=target_sec)
+                deadline_str = extract_deadline_info(f"{title} {full_text}")
+                reqs_list = extract_requirements_list(f"{title} {full_text}")
+                matched_existing = find_matching_title(norm_title, global_seen_titles)
+                if matched_existing is not None:
+                    merge_duplicate_item(matched_existing, summary or title, full_text or summary or title, reg_url, deadline_str, reqs_list)
+                    merged_cnt += 1
                     continue
                 item_id = make_id(norm_title)
                 if item_id in seen_ids[target_sec]:
                     continue
-                reg_url = detect_portal_url(title, summary, raw_html, section_key=target_sec)
                 item_ts = int(entry.get("ts") or jalali_str_to_ts(item_date, now_stamp - idx))
-                item_type = detect_type(title, summary)
-                deadline_str = extract_deadline_info(f"{title} {full_text}")
+                expired = is_deadline_expired(deadline_str, today_jalali, now_stamp)
+                item_type = "info" if expired else detect_type(title, summary)
                 item_obj = {
                     "id": item_id,
                     "type": item_type,
-                    "badge": detect_badge_label(title, summary, item_type),
+                    "badge": detect_badge_label(title, summary, item_type, expired=expired),
+                    "is_expired": expired,
                     "category": target_sec,
                     "title": title,
                     "message": summary or title,
@@ -1023,15 +1183,20 @@ def main():
                 }
                 if deadline_str:
                     item_obj["deadline"] = deadline_str
+                if reqs_list:
+                    item_obj["requirements"] = reqs_list
                 if reg_url:
                     item_obj["reg_url"] = reg_url
+                    p_name = get_portal_display_name(reg_url)
+                    if p_name:
+                        item_obj["portal_name"] = p_name
                 section_items[target_sec].append(item_obj)
                 seen_ids[target_sec].add(item_id)
-                global_seen_titles.add(norm_title)
+                global_seen_titles[norm_title] = item_obj
                 added += 1
                 if len(sample_dates) < 3:
                     sample_dates.append(item_date)
-            print(f"[{sec_key}] منبع «{src_name}»: {added} اطلاعیه مرتبط جدید اضافه شد. (نمونه تاریخ‌ها: {sample_dates})")
+            print(f"[{sec_key}] منبع «{src_name}»: {added} اطلاعیه جدید، {merged_cnt} ادغام تکمیلی. (نمونه تاریخ‌ها: {sample_dates})")
 
     important_candidates = []
     important_seen_ids = set()
@@ -1039,7 +1204,7 @@ def main():
         for item in section_items.get(sec_key, []):
             if item["id"] in important_seen_ids:
                 continue
-            if is_important_item(item.get("title", ""), item.get("message", ""), item.get("type", "info")):
+            if is_important_item(item.get("title", ""), item.get("message", ""), item.get("type", "info"), expired=bool(item.get("is_expired", False))):
                 imp_copy = dict(item)
                 imp_copy["source_section"] = sec_key
                 important_candidates.append(imp_copy)
