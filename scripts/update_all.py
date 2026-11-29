@@ -1,10 +1,10 @@
-from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
 import calendar
 import hashlib
 import html as html_lib
 import json
 import math
 import re
+import socket
 import time
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
@@ -248,9 +248,9 @@ PERSIAN_MONTHS = {
 }
 
 MAX_STALE_DAYS = 45
-HTTP_TIMEOUT = 5
-SOURCE_TIMEOUT = 6
-MAX_DOWNLOAD_BYTES = 1200 * 1024
+HTTP_TIMEOUT = 4
+GLOBAL_MAX_SECONDS = 25
+MAX_DOWNLOAD_BYTES = 1000 * 1024
 USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
     "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
@@ -753,7 +753,7 @@ def write_manifest(updated_jalali: str, section_items: dict[str, list[dict]]) ->
             "active_items": active_cnt,
         }
     manifest = {
-        "version": 43,
+        "version": 44,
         "updated_at": updated_jalali,
         "page_size": PAGE_SIZE,
         "max_pages": MAX_PAGES,
@@ -894,7 +894,7 @@ def matches_section(section: str, title: str, summary: str, full_text: str) -> t
     return True, item_type
 
 
-def _http_get_text(url: str) -> str:
+def _http_get_text(url: str, timeout: float = HTTP_TIMEOUT) -> str:
     req = urllib.request.Request(
         url,
         headers={
@@ -904,7 +904,7 @@ def _http_get_text(url: str) -> str:
             "Connection": "close",
         },
     )
-    with urllib.request.urlopen(req, timeout=HTTP_TIMEOUT) as resp:
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
         raw_bytes = resp.read(MAX_DOWNLOAD_BYTES + 1)
         if len(raw_bytes) > MAX_DOWNLOAD_BYTES:
             raw_bytes = raw_bytes[:MAX_DOWNLOAD_BYTES]
@@ -915,9 +915,9 @@ def _http_get_text(url: str) -> str:
             return raw_bytes.decode("utf-8", errors="replace")
 
 
-def fetch_telegram_source(source: dict, today_jalali: str, now_stamp: int) -> list[dict]:
+def fetch_telegram_source(source: dict, today_jalali: str, now_stamp: int, timeout: float = HTTP_TIMEOUT) -> list[dict]:
     items: list[dict] = []
-    html_doc = _http_get_text(source["url"])
+    html_doc = _http_get_text(source["url"], timeout=timeout)
     msg_blocks = re.findall(
         r'<div class="tgme_widget_message_wrap[^"]*"[^>]*>(.*?)</div>\s*</div>\s*</div>',
         html_doc,
@@ -930,7 +930,7 @@ def fetch_telegram_source(source: dict, today_jalali: str, now_stamp: int) -> li
             flags=re.DOTALL,
         )
 
-    for block in msg_blocks[-35:]:
+    for block in msg_blocks[-25:]:
         text_m = re.search(
             r'<div class="tgme_widget_message_text[^"]*"[^>]*>(.*?)</div>',
             block,
@@ -1019,7 +1019,7 @@ def build_section_item(raw_item: dict, section: str, today_jalali: str, now_stam
     }
 
 
-def collect_section(sec_key: str, sec_cfg: dict, today_jalali: str, now_stamp: int) -> list[dict]:
+def collect_section(sec_key: str, sec_cfg: dict, today_jalali: str, now_stamp: int, global_start: float) -> list[dict]:
     sources = sec_cfg.get("sources") or []
     if not sources:
         return []
@@ -1028,24 +1028,17 @@ def collect_section(sec_key: str, sec_cfg: dict, today_jalali: str, now_stamp: i
     log(f"[START] شروع بخش '{sec_key}' با {len(sources)} منبع...")
     gathered: list[dict] = []
 
-    pool = ThreadPoolExecutor(max_workers=len(sources))
-    try:
-        future_pairs = [
-            (src["name"], pool.submit(fetch_telegram_source, src, today_jalali, now_stamp))
-            for src in sources
-        ]
-        for src_name, fut in future_pairs:
-            try:
-                res = fut.result(timeout=SOURCE_TIMEOUT)
-                gathered.extend(res)
-                log(f"[DONE] منبع '{src_name}': {len(res)} مورد خام")
-            except FuturesTimeoutError:
-                fut.cancel()
-                log(f"[WARN] تایم‌اوت ({SOURCE_TIMEOUT}s) در منبع '{src_name}'")
-            except Exception as exc:
-                log(f"[WARN] خطا در دریافت منبع '{src_name}': {exc}")
-    finally:
-        pool.shutdown(wait=False)
+    for src in sources:
+        if time.monotonic() - global_start >= GLOBAL_MAX_SECONDS:
+            log(f"[WARN] رسیدن به سقف زمانی کل ({GLOBAL_MAX_SECONDS}s)؛ باقی منابع رد شدند.")
+            break
+        remaining = max(1.0, min(float(HTTP_TIMEOUT), GLOBAL_MAX_SECONDS - (time.monotonic() - global_start)))
+        try:
+            res = fetch_telegram_source(src, today_jalali, now_stamp, timeout=remaining)
+            gathered.extend(res)
+            log(f"[DONE] منبع '{src['name']}': {len(res)} مورد خام")
+        except Exception as exc:
+            log(f"[WARN] رد شدن منبع '{src['name']}': {exc}")
 
     seen_hashes: set[str] = set()
     final_items: list[dict] = []
@@ -1110,6 +1103,7 @@ def build_important_items(all_sections: dict[str, list[dict]]) -> list[dict]:
 
 def main() -> None:
     start_all = time.monotonic()
+    socket.setdefaulttimeout(HTTP_TIMEOUT)
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     now_ir = get_iran_now()
     now_stamp = int(now_ir.timestamp())
@@ -1118,7 +1112,7 @@ def main() -> None:
 
     section_items: dict[str, list[dict]] = {}
     for sec_key in ("cafenet", "cars", "exams", "notices"):
-        section_items[sec_key] = collect_section(sec_key, SECTIONS[sec_key], today_jalali, now_stamp)
+        section_items[sec_key] = collect_section(sec_key, SECTIONS[sec_key], today_jalali, now_stamp, start_all)
 
     section_items["important"] = build_important_items(section_items)
 
