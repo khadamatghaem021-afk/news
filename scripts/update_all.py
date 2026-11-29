@@ -484,6 +484,92 @@ def strip_channel_promos(text: str) -> str:
     return text
 
 
+
+def smart_truncate(text: str, max_len: int) -> str:
+    """کوتاه‌سازی هوشمند متن روی مرز کامل کلمات بدون نصف شدن کلمه یا نیم‌فاصله"""
+    if not text:
+        return ""
+    text = text.strip()
+    if len(text) <= max_len:
+        return text
+    cut = text[:max_len].rstrip()
+    # اگر درست وسط کلمه بریده شده (کاراکتر بعدی فاصله یا علامت نیست) تا آخرین فاصله عقب برو
+    if len(text) > max_len and text[max_len] not in (" ", "\n", "،", ".", "؛", ":", "!", "؟", ")", "»"):
+        last_space = cut.rfind(" ")
+        if last_space >= int(max_len * 0.55):
+            cut = cut[:last_space].rstrip()
+    # حذف نیم‌فاصله یا حروف ربط یتیم انتهای برش
+    cut = cut.rstrip("\u200c .،:؛-–—(")
+    dangling_words = {"و", "در", "به", "از", "تا", "با", "برای", "که", "را", "این", "آن", "سامانه", "لینک"}
+    words = cut.split()
+    while len(words) > 4 and words[-1] in dangling_words:
+        words.pop()
+    cut = " ".join(words).rstrip("\u200c .،:؛-–—(")
+    return cut + "..."
+
+
+def clean_dangling_phrases(text: str) -> str:
+    """حذف عبارات ناقص انتهای متن مثل 'لینک سامانه' یا 'از طریق سامانه' که بعد از حذف لینک باقی می‌مانند"""
+    if not text:
+        return ""
+    patterns = [
+        r"(?:لینک\s+سامانه|آدرس\s+سامانه|ورود\s+به\s+سامانه|از\s+طریق\s+سامانه)\s*[:：\-–—]?\s*$",
+        r"(?:مشاهده\s+جزئیات|اطلاعات\s+بیشتر|جزئیات\s+بیشتر)\s*[:：\-–—]?\s*$",
+    ]
+    for pat in patterns:
+        text = re.sub(pat, "", text, flags=re.IGNORECASE).strip()
+    return text.rstrip(" :؛،-–—")
+
+
+def extract_deadline_info(text: str) -> str:
+    """استخراج بازه زمانی یا مهلت ثبت‌نام از متن خبر برای نمایش تمیز در کارت"""
+    if not text:
+        return ""
+    # الگوی بازه: از فلان تاریخ تا فلان تاریخ
+    m_range = re.search(
+        r"(?:از|مهلت|زمان)[^\.،؛\n]{0,35}?(\d{1,2}\s+(?:فروردین|اردیبهشت|خرداد|تیر|مرداد|شهریور|مهر|آبان|آذر|دی|بهمن|اسفند)(?:\s+\d{4})?\s*(?:لغایت|تا)\s*\d{1,2}\s+(?:فروردین|اردیبهشت|خرداد|تیر|مرداد|شهریور|مهر|آبان|آذر|دی|بهمن|اسفند)(?:\s+\d{4})?)",
+        text,
+    )
+    if m_range:
+        return re.sub(r"\s+", " ", m_range.group(1)).strip()
+
+    # الگوی تاریخ عددی بازه‌ای
+    m_num_range = re.search(
+        r"(\d{4}/\d{1,2}/\d{1,2}\s*(?:لغایت|تا)\s*\d{4}/\d{1,2}/\d{1,2})",
+        text,
+    )
+    if m_num_range:
+        return re.sub(r"\s+", " ", m_num_range.group(1)).strip()
+
+    # الگوی مهلت تا یک تاریخ مشخص
+    m_until = re.search(
+        r"((?:مهلت|پایان مهلت|آخرین مهلت)[^\.،؛\n]{0,25}?(?:تا|لغایت)\s*\d{1,2}\s+(?:فروردین|اردیبهشت|خرداد|تیر|مرداد|شهریور|مهر|آبان|آذر|دی|بهمن|اسفند)(?:\s+\d{4})?)",
+        text,
+    )
+    if m_until:
+        return re.sub(r"\s+", " ", m_until.group(1)).strip()
+
+    return ""
+
+
+def detect_badge_label(title: str, summary: str, item_type: str) -> str:
+    """تولید برچسب فارسی دقیق و کاربردی برای نمایش روی کارت خبر"""
+    norm = normalize_persian(f"{title} {summary}")
+    if any(k in norm for k in ["تمدید مهلت", "تمدید شد", "تمدید ثبت نام"]):
+        return "تمدید مهلت"
+    if any(k in norm for k in ["اعلام نتایج", "نتایج اولیه", "نتایج نهایی", "کارنامه"]):
+        return "اعلام نتایج"
+    if any(k in norm for k in ["کارت ورود به جلسه", "دریافت کارت"]):
+        return "دریافت کارت"
+    if any(k in norm for k in ["مزایده", "فروش فوری", "پیش فروش", "فروش فوق العاده", "حساب وکالتی", "حواله"]):
+        return "فروش / مزایده"
+    if any(k in norm for k in ["آغاز ثبت نام", "شروع ثبت نام", "ثبت نام", "ثبتنام", "نام نویسی"]):
+        return "شروع ثبت‌نام"
+    if item_type == "alert" or any(k in norm for k in ["فوری", "هشدار", "مهم", "لغو"]):
+        return "اطلاعیه مهم"
+    return "اطلاعیه"
+
+
 def strip_inline_links_and_hashtags(text: str) -> str:
     """حذف لینک‌ها، آدرس‌های دامنه‌ای مثل Auction.bahman.ir و هشتگ‌ها از متن داخل خبر"""
     if not text:
@@ -527,8 +613,9 @@ def clean_text_content(raw: str, max_len: int = DEFAULT_SUMMARY_LEN, strip_links
     text = re.sub(r"(ادامه مطلب|بیشتر بخوانید|منبع\s*:.*|انتهای پیام.*|عضویت در کانال.*|لینک کانال.*)", "", text)
     text = strip_channel_promos(text)
     text = strip_inline_links_and_hashtags(text)
+    text = clean_dangling_phrases(text)
     text = re.sub(r"\s+", " ", text).strip()
-    return text[:max_len] + "..." if len(text) > max_len else text
+    return smart_truncate(text, max_len)
 
 
 def is_blocked_url(url: str) -> bool:
@@ -686,6 +773,16 @@ def strip_leading_title_from_body(title: str, body: str) -> str:
         rest = body[len(clean_t):].lstrip(" .،:؛-–—\n")
         if len(rest) >= 25:
             return rest
+    # مقایسه بر اساس کلمات ابتدایی در صورت تفاوت جزئی در علائم نگارشی یا نیم‌فاصله
+    t_words = clean_t.split()
+    b_words = body.split()
+    if len(t_words) >= 5 and len(b_words) > len(t_words) + 4:
+        norm_t_prefix = normalize_persian(" ".join(t_words))
+        norm_b_prefix = normalize_persian(" ".join(b_words[:len(t_words)]))
+        if norm_t_prefix == norm_b_prefix:
+            rest = " ".join(b_words[len(t_words):]).lstrip(" .،:؛-–—\n")
+            if len(rest) >= 25:
+                return rest
     return body
 
 
@@ -699,10 +796,9 @@ def build_clean_title_and_summary(raw_block: str, is_estekhdam: bool = False) ->
         for p in parts
     ]
     cleaned_parts = [p for p in cleaned_parts if p and len(p) >= 4 and not p.startswith(("<i", "class=", "style="))]
-    title = cleaned_parts[0] if cleaned_parts else clean_full[:115]
+    title = cleaned_parts[0] if cleaned_parts else smart_truncate(clean_full, 115)
     if len(title) > 120:
-        cut = title[:118].rsplit(" ", 1)[0].strip()
-        title = (cut if len(cut) >= 60 else title[:117].strip()) + "..."
+        title = smart_truncate(title, 118)
     raw_summary = clean_text_content(raw_block, max_len=DEFAULT_SUMMARY_LEN, strip_links_and_tags_text=is_estekhdam)
     summary = strip_leading_title_from_body(title, raw_summary)
     return title, summary, clean_full
@@ -836,11 +932,8 @@ def main():
 
         items = []
         for x in raw_items:
-            t = clean_text_content(str(x.get("title", "")), max_len=120)
-            if t.endswith("...") and len(t) > 65:
-                cut_t = t[:-3].rsplit(" ", 1)[0].strip()
-                if len(cut_t) >= 55:
-                    t = cut_t + "..."
+            raw_t = str(x.get("title", "")).rstrip(".")
+            t = clean_text_content(raw_t, max_len=120)
             raw_msg = str(x.get("full_text") or x.get("message") or "")
             is_est = ("e-estekhdam" in raw_msg.lower()) or ("eestekhdam" in raw_msg.lower())
             m = strip_leading_title_from_body(t, clean_text_content(raw_msg, max_len=DEFAULT_SUMMARY_LEN, strip_links_and_tags_text=is_est))
@@ -863,9 +956,12 @@ def main():
                 if cand_reg and not is_blocked_url(cand_reg):
                     existing_reg = cand_reg
             order_ts = int(x.get("_order") or jalali_str_to_ts(item_date, now_stamp))
+            item_type = detect_type(t, m)
+            deadline_str = extract_deadline_info(f"{t} {full_m}")
             cleaned_item = {
                 "id": item_id,
-                "type": detect_type(t, m),
+                "type": item_type,
+                "badge": detect_badge_label(t, m, item_type),
                 "category": best_sec,
                 "title": t,
                 "message": m,
@@ -873,6 +969,8 @@ def main():
                 "date": item_date,
                 "_order": order_ts,
             }
+            if deadline_str:
+                cleaned_item["deadline"] = deadline_str
             if existing_reg:
                 cleaned_item["reg_url"] = existing_reg
             section_items[best_sec].append(cleaned_item)
@@ -910,9 +1008,12 @@ def main():
                     continue
                 reg_url = detect_portal_url(title, summary, raw_html, section_key=target_sec)
                 item_ts = int(entry.get("ts") or jalali_str_to_ts(item_date, now_stamp - idx))
+                item_type = detect_type(title, summary)
+                deadline_str = extract_deadline_info(f"{title} {full_text}")
                 item_obj = {
                     "id": item_id,
-                    "type": detect_type(title, summary),
+                    "type": item_type,
+                    "badge": detect_badge_label(title, summary, item_type),
                     "category": target_sec,
                     "title": title,
                     "message": summary or title,
@@ -920,6 +1021,8 @@ def main():
                     "date": item_date,
                     "_order": item_ts,
                 }
+                if deadline_str:
+                    item_obj["deadline"] = deadline_str
                 if reg_url:
                     item_obj["reg_url"] = reg_url
                 section_items[target_sec].append(item_obj)
