@@ -257,13 +257,17 @@ PERSIAN_MONTHS = {
 }
 
 MAX_STALE_DAYS = 45
-HTTP_TIMEOUT = 10
-SOURCE_FUTURE_TIMEOUT = 15
-MAX_DOWNLOAD_BYTES = 2 * 1024 * 1024
+HTTP_TIMEOUT = 7
+SOURCE_FUTURE_TIMEOUT = 9
+MAX_DOWNLOAD_BYTES = 1500 * 1024
 USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
     "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 )
+
+
+def log(msg: str) -> None:
+    print(msg, flush=True)
 
 
 def get_iran_now(dt: datetime | None = None) -> datetime:
@@ -794,7 +798,7 @@ def write_manifest(updated_jalali: str, section_items: dict[str, list[dict]]) ->
             "active_items": active_cnt,
         }
     manifest = {
-        "version": 39,
+        "version": 40,
         "updated_at": updated_jalali,
         "page_size": PAGE_SIZE,
         "max_pages": MAX_PAGES,
@@ -1105,31 +1109,31 @@ def collect_section(sec_key: str, sec_cfg: dict, today_jalali: str, now_stamp: i
         return []
 
     t0 = time.monotonic()
+    log(f"[START] شروع بخش '{sec_key}' با {len(sources)} منبع...")
     gathered: list[dict] = []
-    pool = ThreadPoolExecutor(max_workers=min(8, max(1, len(sources))))
-    try:
-        future_map = {}
-        for src in sources:
-            if src["type"] == "telegram":
-                fut = pool.submit(fetch_telegram_source, src, today_jalali, now_stamp)
-            else:
-                fut = pool.submit(fetch_rss_source, src, today_jalali, now_stamp)
-            future_map[fut] = src["name"]
 
+    pool = ThreadPoolExecutor(max_workers=min(8, max(1, len(sources))))
+    future_map = {}
+    for src in sources:
+        if src["type"] == "telegram":
+            fut = pool.submit(fetch_telegram_source, src, today_jalali, now_stamp)
+        else:
+            fut = pool.submit(fetch_rss_source, src, today_jalali, now_stamp)
+        future_map[fut] = src["name"]
+
+    for fut in list(future_map.keys()):
+        src_name = future_map[fut]
         try:
-            for fut in as_completed(future_map, timeout=SOURCE_FUTURE_TIMEOUT + 5):
-                src_name = future_map[fut]
-                try:
-                    res = fut.result(timeout=SOURCE_FUTURE_TIMEOUT)
-                    gathered.extend(res)
-                except FuturesTimeoutError:
-                    print(f"[WARN] تایم‌اوت در دریافت منبع '{src_name}'")
-                except Exception as exc:
-                    print(f"[WARN] خطا در دریافت منبع '{src_name}': {exc}")
+            res = fut.result(timeout=SOURCE_FUTURE_TIMEOUT)
+            gathered.extend(res)
+            log(f"[DONE] منبع '{src_name}': {len(res)} مورد خام")
         except FuturesTimeoutError:
-            print(f"[WARN] پایان مهلت دریافت بخش '{sec_key}' پس از {time.monotonic() - t0:.1f}s")
-    finally:
-        pool.shutdown(wait=False, cancel_futures=True)
+            log(f"[WARN] تایم‌اوت ({SOURCE_FUTURE_TIMEOUT}s) در منبع '{src_name}'")
+        except Exception as exc:
+            log(f"[WARN] خطا در دریافت منبع '{src_name}': {exc}")
+
+    # آزادسازی تردها بدون معطل نگه‌داشتن کل اسکریپت در صورت گیر کردن یک سوکت
+    pool.shutdown(wait=False)
 
     seen_hashes: set[str] = set()
     final_items: list[dict] = []
@@ -1160,7 +1164,7 @@ def collect_section(sec_key: str, sec_cfg: dict, today_jalali: str, now_stamp: i
             -int(x.get("score") or 0),
         )
     )
-    print(f"[INFO] بخش '{sec_key}': {len(final_items[:MAX_ITEMS_PER_SECTION])} خبر در {time.monotonic() - t0:.1f}s")
+    log(f"[INFO] بخش '{sec_key}': {len(final_items[:MAX_ITEMS_PER_SECTION])} خبر در {time.monotonic() - t0:.1f}s")
     return final_items[:MAX_ITEMS_PER_SECTION]
 
 
@@ -1198,6 +1202,7 @@ def main() -> None:
     now_ir = get_iran_now()
     now_stamp = int(now_ir.timestamp())
     today_jalali = get_today_jalali_str(now_ir)
+    log(f"[INIT] شروع به‌روزرسانی اخبار برای تاریخ {today_jalali}")
 
     section_items: dict[str, list[dict]] = {}
     for sec_key in ("cafenet", "cars", "exams", "notices"):
@@ -1226,7 +1231,7 @@ def main() -> None:
         )
 
     write_manifest(today_jalali, section_items)
-    print(f"[OK] به‌روزرسانی اخبار در تاریخ {today_jalali} ظرف {time.monotonic() - start_all:.1f}s انجام شد.")
+    log(f"[OK] به‌روزرسانی اخبار در تاریخ {today_jalali} ظرف {time.monotonic() - start_all:.1f}s انجام شد.")
 
 
 if __name__ == "__main__":
