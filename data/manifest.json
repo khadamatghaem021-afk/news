@@ -34,10 +34,10 @@
     },
     "important": {
       "file": "important.json",
-      "total_items": 38,
+      "total_items": 37,
       "total_pages": 8,
-      "today_items": 21,
-      "active_items": 38
+      "today_items": 20,
+      "active_items": 37
     }
   }
 }
