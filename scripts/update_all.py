@@ -10,7 +10,6 @@ from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from urllib.parse import urlparse
 import urllib.request
-import feedparser
 
 IRAN_TZ = timezone(timedelta(hours=3, minutes=30))
 
@@ -197,9 +196,6 @@ SECTIONS = {
             {"type": "telegram", "name": "تلگرام کافی‌نت تهران", "url": "https://t.me/s/cafenet_tehrann"},
             {"type": "telegram", "name": "تلگرام سی‌ان نیوز", "url": "https://t.me/s/CN_news"},
             {"type": "telegram", "name": "تلگرام مستر کافی‌نت", "url": "https://t.me/s/mrcofinet"},
-            {"type": "rss", "name": "دستیار کافی‌نت", "url": "https://onlinecofe.ir/news/feed/"},
-            {"type": "rss", "name": "کافی نتی", "url": "https://cafeneti.com/feed/"},
-            {"type": "rss", "name": "کافی نت آنلاین", "url": "https://cofeeenet.ir/feed/"},
         ],
     },
     "cars": {
@@ -219,11 +215,6 @@ SECTIONS = {
         "file": DATA_DIR / "notices.json",
         "sources": [
             {"type": "telegram", "name": "تلگرام مالیاتی", "url": "https://t.me/s/taxpress"},
-            {
-                "type": "rss",
-                "name": "کافی نت آنلاین ثبت‌نام‌ها",
-                "url": "https://cofeeenet.ir/category/%d8%a7%d8%ae%d8%a8%d8%a7%d8%b1-%d8%ab%d8%a8%d8%aa-%d9%86%d8%a7%d9%85-%d9%87%d8%a7/feed/",
-            },
         ],
     },
 }
@@ -368,42 +359,6 @@ def datetime_to_iran_jalali_and_ts(dt_obj: datetime, fallback_ts: int) -> tuple[
     ir_dt = dt_obj.astimezone(IRAN_TZ)
     jy, jm, jd = gregorian_to_jalali(ir_dt.year, ir_dt.month, ir_dt.day)
     return f"{jy:04d}/{jm:02d}/{jd:02d}", int(ir_dt.timestamp())
-
-
-def parse_feed_entry_date(entry: dict, fallback_jalali: str, fallback_ts: int) -> tuple[str, int]:
-    for key in ("published_parsed", "updated_parsed", "created_parsed"):
-        st = entry.get(key)
-        if st:
-            try:
-                ts_utc = int(calendar.timegm(st))
-                dt_utc = datetime.fromtimestamp(ts_utc, tz=timezone.utc)
-                return datetime_to_iran_jalali_and_ts(dt_utc, fallback_ts)
-            except Exception:
-                pass
-    for key in ("published", "updated", "dc_date", "created", "pubDate"):
-        raw_val = _persian_digits_to_latin(str(entry.get(key, "") or "").strip())
-        if not raw_val:
-            continue
-        m_j = re.search(r"\b(13\d{2}|14\d{2})[/-](\d{1,2})[/-](\d{1,2})\b", raw_val)
-        if m_j:
-            jy, jm, jd = int(m_j.group(1)), int(m_j.group(2)), int(m_j.group(3))
-            if 1 <= jm <= 12 and 1 <= jd <= 31:
-                j_str = f"{jy:04d}/{jm:02d}/{jd:02d}"
-                return j_str, jalali_str_to_ts(j_str, fallback_ts)
-        try:
-            from dateutil import parser as du_parser
-            parsed = du_parser.parse(raw_val)
-            return datetime_to_iran_jalali_and_ts(parsed, fallback_ts)
-        except Exception:
-            pass
-        m_g = re.search(r"\b(20\d{2}|19\d{2})[/-](\d{1,2})[/-](\d{1,2})\b", raw_val)
-        if m_g:
-            gy, gm, gd = int(m_g.group(1)), int(m_g.group(2)), int(m_g.group(3))
-            if 1 <= gm <= 12 and 1 <= gd <= 31:
-                jy, jm, jd = gregorian_to_jalali(gy, gm, gd)
-                j_str = f"{jy:04d}/{jm:02d}/{jd:02d}"
-                return j_str, jalali_str_to_ts(j_str, fallback_ts)
-    return fallback_jalali, fallback_ts
 
 
 def parse_iso_datetime_str(dt_str: str, fallback_jalali: str, fallback_ts: int) -> tuple[str, int]:
@@ -799,7 +754,7 @@ def write_manifest(updated_jalali: str, section_items: dict[str, list[dict]]) ->
             "active_items": active_cnt,
         }
     manifest = {
-        "version": 41,
+        "version": 42,
         "updated_at": updated_jalali,
         "page_size": PAGE_SIZE,
         "max_pages": MAX_PAGES,
@@ -1010,45 +965,6 @@ def fetch_telegram_source(source: dict, today_jalali: str, now_stamp: int) -> li
     return items
 
 
-def fetch_rss_source(source: dict, today_jalali: str, now_stamp: int) -> list[dict]:
-    items: list[dict] = []
-    xml_text = _http_get_text(source["url"])
-    parsed = feedparser.parse(xml_text)
-
-    for entry in (parsed.entries or [])[:30]:
-        item_date, item_ts = parse_feed_entry_date(entry, today_jalali, now_stamp)
-        raw_title = str(entry.get("title") or "")
-        raw_desc = str(entry.get("summary") or entry.get("description") or "")
-        content_parts = [
-            str(c.get("value") or "")
-            for c in (entry.get("content") or [])
-            if isinstance(c, dict)
-        ]
-        raw_body = " ".join([raw_desc] + content_parts).strip()
-
-        title_clean = clean_text_content(raw_title, max_len=120, strip_links_and_tags_text=True)
-        full_clean = clean_text_content(raw_body or raw_title, max_len=DEFAULT_FULL_LEN, strip_links_and_tags_text=True)
-        if not title_clean and not full_clean:
-            continue
-        if not title_clean:
-            title_clean = smart_truncate(full_clean, 110)
-        if not full_clean:
-            full_clean = title_clean
-
-        if not is_fresh_news(item_date, full_clean, today_jalali, now_stamp):
-            continue
-
-        summary_clean = smart_truncate(full_clean, DEFAULT_SUMMARY_LEN)
-        items.append({
-            "raw_title": title_clean,
-            "raw_summary": summary_clean,
-            "raw_full_text": full_clean,
-            "date": item_date,
-            "ts": item_ts,
-        })
-    return items
-
-
 def build_section_item(raw_item: dict, section: str, today_jalali: str, now_stamp: int, item_type: str) -> dict:
     title = raw_item["raw_title"]
     summary = raw_item["raw_summary"]
@@ -1114,11 +1030,10 @@ def collect_section(sec_key: str, sec_cfg: dict, today_jalali: str, now_stamp: i
     gathered: list[dict] = []
 
     pool = ThreadPoolExecutor(max_workers=min(8, max(1, len(sources))))
-    future_map = {}
-    for src in sources:
-        fn = fetch_telegram_source if src["type"] == "telegram" else fetch_rss_source
-        fut = pool.submit(fn, src, today_jalali, now_stamp)
-        future_map[fut] = src["name"]
+    future_map = {
+        pool.submit(fetch_telegram_source, src, today_jalali, now_stamp): src["name"]
+        for src in sources
+    }
 
     done_futs = set()
     try:
