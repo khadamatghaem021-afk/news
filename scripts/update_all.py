@@ -181,6 +181,7 @@ PORTAL_RULES = [
     (["ثنا", "ابلاغیه", "قوه قضاییه", "عدل ایران"], "https://adliran.ir"),
 ]
 
+# فقط کانال‌های تلگرام (سایت‌های RSS حذف شده‌اند)
 SECTIONS = {
     "important": {
         "file": DATA_DIR / "important.json",
@@ -193,9 +194,9 @@ SECTIONS = {
             {"type": "telegram", "name": "تلگرام اخبار کافی‌نت", "url": "https://t.me/s/akhbar_cafenet"},
             {"type": "telegram", "name": "تلگرام نرخ‌نامه", "url": "https://t.me/s/nerkh_net"},
             {"type": "telegram", "name": "تلگرام ارتباط با ادمین‌ها", "url": "https://t.me/s/ertebat_ba_adminhaa2"},
-            {"type": "rss", "name": "دستیار کافی‌نت", "url": "https://onlinecofe.ir/news/feed/"},
-            {"type": "rss", "name": "کافی نتی", "url": "https://cafeneti.com/feed/"},
-            {"type": "rss", "name": "کافی نت آنلاین", "url": "https://cofeeenet.ir/feed/"},
+            {"type": "telegram", "name": "تلگرام کافی‌نت تهران", "url": "https://t.me/s/cafenet_tehrann"},
+            {"type": "telegram", "name": "تلگرام CN News", "url": "https://t.me/s/CN_news"},
+            {"type": "telegram", "name": "تلگرام مستر کافی‌نت", "url": "https://t.me/s/mrcofinet"},
         ],
     },
     "cars": {
@@ -215,20 +216,17 @@ SECTIONS = {
         "file": DATA_DIR / "notices.json",
         "sources": [
             {"type": "telegram", "name": "تلگرام مالیاتی", "url": "https://t.me/s/taxpress"},
-            {
-                "type": "rss",
-                "name": "کافی نت آنلاین ثبت‌نام‌ها",
-                "url": "https://cofeeenet.ir/category/%d8%a7%d8%ae%d8%a8%d8%a7%d8%b1-%d8%ab%d8%a8%d8%aa-%d9%86%d8%a7%d9%85-%d9%87%d8%a7/feed/",
-            },
         ],
     },
 }
 
 CHANNEL_STRIP_TERMS = [
     "CoffeenetManager", "akhbar_cafenet", "nerkh_net", "ertebat_ba_adminhaa2",
+    "cafenet_tehrann", "CN_news", "cn_news", "mrcofinet",
     "sabtnamkh0dro", "madaras_da", "eestekhdam_com", "taxpress",
     "کافی نت منیجر", "کافی‌نت منیجر", "اخبار کافی نت", "اخبار کافی‌نت",
     "نرخ نامه کافی نت", "نرخ‌نامه کافی‌نت", "ارتباط با ادمین",
+    "کافی نت تهران", "کافی‌نت تهران", "مستر کافی نت", "مستر کافی‌نت",
     "ثبت نام خودرو", "ثبت‌نام خودرو", "اخبار آموزش و پرورش",
     "دستیار کافی نت", "دستیار کافی‌نت", "کافی نتی", "کافی نت آنلاین", "کافی‌نت آنلاین",
     "کانال نرخنامه و اخبار کافی نت", "کانال نرخنامه و اخبار کافی‌نت",
@@ -819,7 +817,6 @@ def strip_inline_links_and_hashtags(text: str) -> str:
     text = re.sub(r"#[^\s،؛:)!؟\]]+", " ", text)
     text = text.replace("#", " ")
 
-    # حذف حروف اضافه معلق پس از حذف لینک، آیدی یا هشتگ
     dangling_preps = r"(?:در|به|از|تا|با|برای|از\s+طریق|از\s+سوی|از\s+بابت|مربوط\s+به|واقع\s+در|قابل\s+دسترس\s+در)"
     for _ in range(2):
         text = re.sub(
@@ -848,7 +845,6 @@ def clean_text_content(raw: str, max_len: int = DEFAULT_SUMMARY_LEN, strip_links
     text = re.sub(r"class\s*=\s*[\"']?emoji[\"']?[^>]*", " ", text, flags=re.IGNORECASE)
     text = re.sub(r"style\s*=\s*[\"']?background-image\s*:[^\"']*\)?", " ", text, flags=re.IGNORECASE)
     text = re.sub(r"background-image\s*:\s*url\([^)]*\)?", " ", text, flags=re.IGNORECASE)
-    # حذف آیدی‌ها پیش از پاک‌سازی حروف اضافه معلق
     text = re.sub(r"@[A-Za-z0-9_]{2,}", " ", text)
     text = re.sub(
         r"(ادامه مطلب|بیشتر بخوانید|منبع\s*:.*|انتهای پیام.*|عضویت در کانال.*|لینک کانال.*|جوین در.*|ما را دنبال کنید.*)",
