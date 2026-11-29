@@ -8,7 +8,7 @@
       "file": "cafenet.json",
       "total_items": 40,
       "total_pages": 8,
-      "today_items": 29,
+      "today_items": 30,
       "active_items": 40
     },
     "cars": {
@@ -20,10 +20,10 @@
     },
     "exams": {
       "file": "exams.json",
-      "total_items": 15,
-      "total_pages": 3,
-      "today_items": 15,
-      "active_items": 15
+      "total_items": 16,
+      "total_pages": 4,
+      "today_items": 16,
+      "active_items": 16
     },
     "notices": {
       "file": "notices.json",
@@ -34,10 +34,10 @@
     },
     "important": {
       "file": "important.json",
-      "total_items": 39,
+      "total_items": 38,
       "total_pages": 8,
-      "today_items": 22,
-      "active_items": 39
+      "today_items": 21,
+      "active_items": 38
     }
   }
 }
