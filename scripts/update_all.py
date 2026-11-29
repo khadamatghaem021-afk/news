@@ -194,6 +194,7 @@ SECTIONS = {
             {"type": "telegram", "name": "تلگرام نرخ‌نامه", "url": "https://t.me/s/nerkh_net"},
             {"type": "telegram", "name": "تلگرام ارتباط با ادمین‌ها", "url": "https://t.me/s/ertebat_ba_adminhaa2"},
             {"type": "telegram", "name": "تلگرام کافی‌نت تهران", "url": "https://t.me/s/cafenet_tehrann"},
+            {"type": "telegram", "name": "تلگرام CN News", "url": "https://t.me/s/CN_news"},
         ],
     },
     "cars": {
@@ -219,7 +220,7 @@ SECTIONS = {
 
 CHANNEL_STRIP_TERMS = [
     "CoffeenetManager", "akhbar_cafenet", "nerkh_net", "ertebat_ba_adminhaa2",
-    "cafenet_tehrann",
+    "cafenet_tehrann", "CN_news", "cn_news",
     "sabtnamkh0dro", "madaras_da", "eestekhdam_com", "taxpress",
     "کافی نت منیجر", "کافی‌نت منیجر", "اخبار کافی نت", "اخبار کافی‌نت",
     "نرخ نامه کافی نت", "نرخ‌نامه کافی‌نت", "ارتباط با ادمین",
