@@ -15,15 +15,15 @@
       "file": "cars.json",
       "total_items": 12,
       "total_pages": 3,
-      "today_items": 0,
+      "today_items": 2,
       "active_items": 12
     },
     "exams": {
       "file": "exams.json",
-      "total_items": 10,
-      "total_pages": 2,
-      "today_items": 1,
-      "active_items": 10
+      "total_items": 15,
+      "total_pages": 3,
+      "today_items": 15,
+      "active_items": 15
     },
     "notices": {
       "file": "notices.json",
@@ -34,10 +34,10 @@
     },
     "important": {
       "file": "important.json",
-      "total_items": 34,
-      "total_pages": 7,
-      "today_items": 5,
-      "active_items": 34
+      "total_items": 37,
+      "total_pages": 8,
+      "today_items": 9,
+      "active_items": 37
     }
   }
 }
