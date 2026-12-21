@@ -13,10 +13,10 @@
     },
     "cars": {
       "file": "cars.json",
-      "total_items": 16,
+      "total_items": 17,
       "total_pages": 4,
-      "today_items": 0,
-      "active_items": 16
+      "today_items": 2,
+      "active_items": 17
     },
     "exams": {
       "file": "exams.json",
@@ -34,10 +34,10 @@
     },
     "important": {
       "file": "important.json",
-      "total_items": 31,
+      "total_items": 32,
       "total_pages": 7,
-      "today_items": 4,
-      "active_items": 31
+      "today_items": 5,
+      "active_items": 32
     }
   }
 }
