@@ -8,7 +8,7 @@
       "file": "cafenet.json",
       "total_items": 40,
       "total_pages": 8,
-      "today_items": 14,
+      "today_items": 15,
       "active_items": 40
     },
     "cars": {
@@ -34,10 +34,10 @@
     },
     "important": {
       "file": "important.json",
-      "total_items": 30,
-      "total_pages": 6,
-      "today_items": 7,
-      "active_items": 30
+      "total_items": 31,
+      "total_pages": 7,
+      "today_items": 8,
+      "active_items": 31
     }
   }
 }
