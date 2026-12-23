@@ -8,7 +8,7 @@
       "file": "cafenet.json",
       "total_items": 40,
       "total_pages": 8,
-      "today_items": 14,
+      "today_items": 15,
       "active_items": 40
     },
     "cars": {
@@ -22,7 +22,7 @@
       "file": "exams.json",
       "total_items": 8,
       "total_pages": 2,
-      "today_items": 1,
+      "today_items": 2,
       "active_items": 8
     },
     "notices": {
