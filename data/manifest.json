@@ -8,36 +8,36 @@
       "file": "cafenet.json",
       "total_items": 40,
       "total_pages": 8,
-      "today_items": 17,
+      "today_items": 21,
       "active_items": 40
     },
     "cars": {
       "file": "cars.json",
-      "total_items": 15,
+      "total_items": 14,
       "total_pages": 3,
-      "today_items": 3,
-      "active_items": 15
+      "today_items": 5,
+      "active_items": 14
     },
     "exams": {
       "file": "exams.json",
-      "total_items": 12,
+      "total_items": 15,
       "total_pages": 3,
-      "today_items": 8,
-      "active_items": 12
+      "today_items": 15,
+      "active_items": 15
     },
     "notices": {
       "file": "notices.json",
       "total_items": 13,
       "total_pages": 3,
-      "today_items": 0,
+      "today_items": 2,
       "active_items": 13
     },
     "important": {
       "file": "important.json",
-      "total_items": 36,
-      "total_pages": 8,
-      "today_items": 10,
-      "active_items": 36
+      "total_items": 33,
+      "total_pages": 7,
+      "today_items": 13,
+      "active_items": 33
     }
   }
 }
