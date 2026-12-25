@@ -1,6 +1,6 @@
 {
   "version": 36,
-  "updated_at": "1405/10/04",
+  "updated_at": "1405/10/05",
   "page_size": 5,
   "max_pages": 8,
   "sections": {
@@ -8,7 +8,7 @@
       "file": "cafenet.json",
       "total_items": 40,
       "total_pages": 8,
-      "today_items": 19,
+      "today_items": 8,
       "active_items": 40
     },
     "cars": {
@@ -20,24 +20,24 @@
     },
     "exams": {
       "file": "exams.json",
-      "total_items": 17,
-      "total_pages": 4,
-      "today_items": 17,
-      "active_items": 17
+      "total_items": 14,
+      "total_pages": 3,
+      "today_items": 1,
+      "active_items": 14
     },
     "notices": {
       "file": "notices.json",
-      "total_items": 16,
-      "total_pages": 4,
-      "today_items": 3,
-      "active_items": 16
+      "total_items": 15,
+      "total_pages": 3,
+      "today_items": 0,
+      "active_items": 15
     },
     "important": {
       "file": "important.json",
-      "total_items": 35,
+      "total_items": 34,
       "total_pages": 7,
-      "today_items": 11,
-      "active_items": 35
+      "today_items": 3,
+      "active_items": 34
     }
   }
 }
