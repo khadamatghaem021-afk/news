@@ -20,10 +20,10 @@
     },
     "exams": {
       "file": "exams.json",
-      "total_items": 18,
-      "total_pages": 4,
-      "today_items": 1,
-      "active_items": 18
+      "total_items": 12,
+      "total_pages": 3,
+      "today_items": 9,
+      "active_items": 12
     },
     "notices": {
       "file": "notices.json",
@@ -34,10 +34,10 @@
     },
     "important": {
       "file": "important.json",
-      "total_items": 40,
+      "total_items": 37,
       "total_pages": 8,
       "today_items": 4,
-      "active_items": 40
+      "active_items": 37
     }
   }
 }
